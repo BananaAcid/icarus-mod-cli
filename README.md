@@ -60,7 +60,7 @@ It creates merged mods compatible to [Jimk72/Icarus-Mod-Manager](https://github.
 - support for referring to mods by `repo/modname`
 - converting `static/baked` mods (those with only a PAK) into CrystalFerrai Mods or EXOD (to make them independend of the game data)
 - inbuild IMC update
-- uasset merging + patching
+- uasset patching
 
 
 > [!IMPORTANT]
@@ -70,6 +70,7 @@ It creates merged mods compatible to [Jimk72/Icarus-Mod-Manager](https://github.
 > Supporting all mods IMM does and from the same repos IMM does as well.
 >
 > Not yet available:
+> - uasset merging
 > - code cleanup
 > - ...
 
