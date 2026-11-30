@@ -8,26 +8,45 @@
 
 # icarus-mod-cli
 
-An Icarus Mod Manger commandline tool to manage and repack mods (for weekly updates).
+An Icarus Mod Manger *(IMC)* commandline tool to manage and repack mods (for weekly updates, desktop and server).
 
-It creates merged mods compatible to [Jimk72/Icarus-Mod-Manager](https://github.com/Jimk72/Icarus_Software), but with a few bells and whistles
+It creates merged mods compatible to [Jimk72/Icarus-Mod-Manager](https://github.com/Jimk72/Icarus_Software) *(IMM)*, but with a few bells and whistles
 - it is terminal only (commandline)
 - can be used with dedicated servers 
 - most methods can optionally return json - for automation / update scripts (for automated updating of game and servers)
-- it supports .EXMOD/.EXMODZ, and Laanp Script natively (IMM does not)
-- Vortex (from NexusMods) downloaded icarus mods are supported as well (these are default pak files), just move them to IMC's download folder then remove them from the game
+- **supported mod types:** (this means more mods then IMM)
+  - .EXMOD/.EXMODZ
+  - .PAK files
+  - Laanp Script (natively, IMM does not)
+  - CrystalFerrai patch (natively, IMM does not)
+  - Mixed Mods (.EXMOD + CrystalFerrai patch files + pak within one zip/EXMODZ) (IMM does not)
+  - Mod Pack (.PAK with multiple mods merged and .exmod, like IMM Merged Mod)
+  - Mod Bundles (zip with multiple packed mods) as one mod (natively, IMM does not)
+  - MergeOptions (IMM's specific options that patch into the final merged mods, just handled as extra mods but compatible with IMM's exmods in PAKs)
+- Vortex/NexusMods downloaded Icarus mods are supported as well (these are default pak files), just move them to IMC's download folder then remove them from the game
 - merges all content like folders (IMM looses some folders on merging sometimes, like UI folders)
 - supports downloading and searching for mods from the same repos as IMM
-- additionally supports an open mod author repo listing, Independent of any mod manager author [here](https://gist.github.com/BananaAcid/5dc703c5cf73a41291bdcee400a8ca38)
+- additionally supports an open mod author repo listing, Independent of any mod manager author [Gist Registry: Icarus Mod Repo List](https://gist.github.com/BananaAcid/5dc703c5cf73a41291bdcee400a8ca38)
 - hopefully intuitive to use
 - supports Win10+, MacOS, Linux
 - single binary
+
+**0.1.60**
+- support for .EXMOD/.EXMODZ, and Laanp Script natively
+- merges all content like folders (like UI folders)
+- search and download from Project Daedalus Mods Database
+- open mod author repo listing, Independent of any mod manager author [Gist Registry: Icarus Mod Repo List](https://gist.github.com/BananaAcid/5dc703c5cf73a41291bdcee400a8ca38)
 
 **> 0.1.60**
 - support for other kind of registries (next to the default Project Daedalus Mods Database):
   - `Gist Registry: Icarus Mod Repo List` (https://gist.github.com/BananaAcid/5dc703c5cf73a41291bdcee400a8ca38)
   - `Local Registry File` (user can create a `registry.json` for testing or for the dedicated server)
   - `CrystalFerrai Readme Registry` (https://github.com/CrystalFerrai/IcarusMods/blob/main/Release/readme.md) (IMM does currently not list such mods)
+  - `IMM MergeOptions Registry` (inbuild, reflects IMM's merge options as exmods)
+  - Repository format types:
+    - ModInfo JSON (Project Daedalus modinfo.json)
+    - CrystalFerrai Readme (specially formated readme with links to the patch mod files (h2 + readmecontent + link) )
+    - ModInfo Repository (based on ModInfo but can optionally contain the files as payload (next to .files is .filesData with same keys as files + extra .readme) - perfect for local/network distribution, when added to local repositories.json)
 - native support for downloading and merging CrystalFerrai-IcarusModManager mods (merging of manually downloaded mods was already available)
 - native support for CrystalFerrai-IcarusModManager SOURCE mods (.patch files) merging (IMM does not do this).
 - reliable mod names (like `Jimk72/Jimk_Cupboard_Signs` or explicitly `id:Jimk72/Jimk_Cupboard_Signs`)
@@ -36,10 +55,11 @@ It creates merged mods compatible to [Jimk72/Icarus-Mod-Manager](https://github.
   - `id:`, `any:` (alias `*:`),
   - `name:`, `author:`, `version:`, `compatibility:` (alias `week:`), `imageURL:`, `readmeURL:`, `description:`
   - `files:` (to match a filename), `filetype:` (to match the file key)
-  - combining: is with comma like -> `name,readme:`
+  - combining: with comma like -> `name,readme:`
 - zipped mod bundles (zip with multiple mods) can be handles as one mod.
 - support for referring to mods by `repo/modname`
 - converting `static/baked` mods (those with only a PAK) into CrystalFerrai Mods or EXOD (to make them independend of the game data)
+- inbuild IMC update
 - uasset merging + patching
 
 
