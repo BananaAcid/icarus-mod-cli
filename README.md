@@ -37,7 +37,7 @@ It creates merged mods compatible to [Jimk72/Icarus-Mod-Manager](https://github.
 - search and download from Project Daedalus Mods Database
 - open mod author repo listing, Independent of any mod manager author [Gist Registry: Icarus Mod Repo List](https://gist.github.com/BananaAcid/5dc703c5cf73a41291bdcee400a8ca38)
 
-**> 0.1.60**
+**0.1.100**
 - support for other kind of registries (next to the default Project Daedalus Mods Database):
   - `Gist Registry: Icarus Mod Repo List` (https://gist.github.com/BananaAcid/5dc703c5cf73a41291bdcee400a8ca38)
   - `Local Registry File` (user can create a `registry.json` for testing or for the dedicated server)
@@ -62,6 +62,8 @@ It creates merged mods compatible to [Jimk72/Icarus-Mod-Manager](https://github.
 - inbuild IMC update
 - uasset patching
 
+**> 0.1.100**
+- ...
 
 > [!IMPORTANT]
 > During dev, code is not yet released and not all OS targets build (version < 1.0.0)
@@ -71,6 +73,7 @@ It creates merged mods compatible to [Jimk72/Icarus-Mod-Manager](https://github.
 >
 > Not yet available:
 > - uasset merging
+> - convert paks (data json) to EXMOD
 > - code cleanup
 > - ...
 
