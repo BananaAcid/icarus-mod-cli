@@ -34,7 +34,7 @@ It creates merged mods compatible to [Jimk72/Icarus-Mod-Manager](https://github.
 - supports downloading and searching for mods from the same repos as IMM
 - additionally supports an open mod author repo listing, Independent of any mod manager author [Gist Registry: Icarus Mod Repo List](https://gist.github.com/BananaAcid/5dc703c5cf73a41291bdcee400a8ca38)
 - hopefully intuitive to use
-- supports Win10+, MacOS, Linux
+- supports Win10+/Server 2019+, MacOS, Linux
 - single binary
 
 **0.1.60**
