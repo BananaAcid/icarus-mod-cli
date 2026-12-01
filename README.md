@@ -129,11 +129,11 @@ $ imc mods "teleport" --json
 ## current (messy) help
 `imc --help`
 ```
- _                                                    _            _ _
+ _                                                    _            _ _ 
 (_) ___ __ _ _ __ _   _ ___       _ __ ___   ___   __| |       ___| (_)
 | |/ __/ _` | '__| | | / __|_____| '_ ` _ \ / _ \ / _` |_____ / __| | |
 | | (_| (_| | |  | |_| \__ \_____| | | | | | (_) | (_| |_____| (__| | |
-|_|\___\__,_|_|   \__,_|___/     |_| |_| |_|\___/ \__,_|      \___|_|_| v0.1.60
+|_|\___\__,_|_|   \__,_|___/     |_| |_| |_|\___/ \__,_|      \___|_|_| v0.1.100
 
 Complete CLI replicating IcarusModManager PAK repack: reads .EXMOD and Laanp Script, applies JSON changes to data/, builds a mod's /Icarus/Content/Data/, creates a .pak from a single mod or a mod pack with multiple mods
 
@@ -141,31 +141,39 @@ Author: Nabil Redmann (BananaAcid) - https://github.com/BananaAcid/icarus-mod-cl
 
 
 Usage:
-       imc <mod>[ <mod> ...] [--out <dir|pak>] [--week [<n>]] [--deploy] [--data <dir>]        repack mod(s) into a <mod>_P.pak (single) or IMC_Merged_Mod_P.pak (merged; --out <file>.pak)
-                             [--force] [--force-uassets]                                       ... optionally force to continue on merge problems (only for merged)
-                             [--edit [<id>] [--editid <setid>]]                                ... optionally edit mod(s) before repack
-       imc setup 7zip                                                                          download 7-Zip (ZIP extraction fallback; tar/unzip/bsdtar are used when present)
-       imc setup repak                                                                         download repak (default pak tool)
-       imc setup unrealpak                                                                     download UnrealPak (fallback; primary when config -> force_unrealpak=true)
-       imc setup data [--force]                                                                extract current game's data for exmod/laanp/...
-       imc setup specs                                                                         write the EXMOD file specification to the temp dir (referenced by the --edit prompt)
-       imc setup repos                                                                         update repo sources
-       imc setup mods                                                                          reset the modinfo cache and refetch all modinfo files from all repos
-       imc setup migrate                                                                       copy icarus mod manager's Extracted_Mods/TempDownload into local dirs and add missing .modinfo.json
-       imc setup all [--force]                                                                 run all setup steps (order: 7zip -> repak/unrealpak -> data [--force] -> specs -> repos -> mods -> migrate)
-       imc week                                                                                print only the computed current content update week number
-       imc repos                                                                               lists repo URLs
-       imc data [--json] [--fresh]                                                             list cached game data builds and their weeks
-       imc config [--json]                                                                     print the current config: keys, values and descriptions
-       imc mods [--description] [--readme] [--json] [--fresh]                                  lists all mods
-       imc mods "search_str" [--description] [--readme] [--json] [--fresh]                     fuzzy search for mod
-       imc mods download <name> [<name> ...] [--out <dir>]                                     downloads mod(s) by name
-       imc mods extract <name> [<name> ...] [--out <dir>] [--unpacker repak|unrealpak]         extract downloaded mod(s) into the extracted dir
-       imc mods meta ["*"|"all"|<name> ...] [--force] [--fresh] [--json]                       write missing .modinfo.json/.readme.md sidecars from cached repo modinfos
-       imc mods update [--json] [--fresh] [--simple]                                           compare installed mods vs online repos
-       imc mods update all                                                                     stub: update every installed mod
-       imc mods update <name> [<name> ...]                                                     show old version, re-download, show new version
-       imc unpack <file.pak|file.exmodz|file.zip> [--out <dir>] [--unpacker repak|unrealpak]   raw extract mod with repak (default: E:\TEMP_icarus_mods\extracted_optimized)
+       imc [<mod> ...] [--out <dir|pak>] [--deploy] [-f <f>]                                         repack mod(s) into a <mod>_P.pak (single) or IMC_Merged_Mod_P.pak (merged; --out <file>.pak)
+                       [--modlist <file>]                                                            ... or add mod inputs from a file/stdin (repeatable, combines with <mod>)
+                       [--week [<n>]] [--data <dir>]                                                 ... optionally set the week or use a cached data set instead of the latest (game)
+                       [--force] [--force-uassets]                                                   ... optionally force to continue on merge problems (only for merged)
+                       [--edit [<id>] [--editid <setid>]]                                            ... optionally edit mod(s) before repack
+       imc setup 7zip                                                                                download 7-Zip (ZIP extraction fallback; tar/unzip/bsdtar are used when present)
+       imc setup repak                                                                               download repak (default pak tool)
+       imc setup unrealpak                                                                           download UnrealPak (fallback; primary when config -> force_unrealpak=true)
+       imc setup data [--force]                                                                      prepare the game data cache (direct mode: on-demand tables; use_data_directly=false: full extract)
+       imc setup specs                                                                               write the EXMOD file specification to the temp dir (referenced by the --edit prompt)
+       imc setup registry.json                                                                       write a demo local registry file (registry.json) next to the config (read by the Local Registry File source)
+       imc setup repos                                                                               update repo sources
+       imc setup mods                                                                                reset the modinfo cache and refetch all modinfo files from all repos
+       imc setup migrate                                                                             copy icarus mod manager's Extracted_Mods/TempDownload into local dirs and add missing .modinfo.json
+       imc setup mergeoptions                                                                        build IMM merge options as ordinary EXMOD mods (single-file repo document + local-registry registration)
+       imc setup all [--force]                                                                       run all setup steps (order: as listed in in this help)
+       imc config [--json]                                                                           print the current config: keys, values and descriptions
+       imc week                                                                                      print only the computed current content update week number
+       imc repos [--json]                                                                            lists repo URLs (--json: url, type, typetitle, total)
+       imc data [--json] [--fresh]                                                                   list cached game data builds and their weeks
+       imc game updates [--json] [--fresh]                                                           detailed client/server update status (installed vs available build, week, action)
+       imc update [<latest|version>] [--pre-release] [--json]                                        self-update: list published releases (the installed one is marked); install the latest (stable) or a selected version (--pre-release allows a pre-release on the latest channel)
+       imc mods [--description] [--readme] [--json] [--fresh] [-f <f>] [--files]                     lists all mods
+       imc mods "<search term>" [--description] [--readme] [--json] [--fresh] [-f <f>] [--files]     fuzzy search for mod or id or regular expressions; optionally with search field prefix
+       imc mods download <mod> [<mod> ...] [--out <dir>] [-f <f>]                                    downloads mod(s) by name
+       imc mods download [--description] [--readme] [--json] [-f <f>]                                lists the downloaded mods (no names = local listing; -f narrows the list)
+       imc mods extract <mod> [<mod> ...] [--out <dir>] [--unpacker repak|unrealpak] [-f <f>]        extract downloaded mod(s) into the extracted dir
+       imc mods extract [--description] [--readme] [--json] [-f <f>] [--out <dir>]                   lists the extracted mods and marks the locally patched ones (no names; -f narrows the list)
+       imc mods meta ["*"|"all"|<mod> ...] [--force] [--fresh] [--json] [-f <f>]                     write missing .modinfo.json/.readme.md sidecars from cached repo modinfos
+       imc mods update [--json] [--fresh] [--simple] [-f <f>]                                        compare installed mods vs online repos
+       imc mods update ["*"|"all"|<mod> ...] [--json] [--fresh] [-f <f>]                             compare installed mods vs online repos; "all"/"*" also re-downloads updates
+       imc mods update <mod> [<mod> ...] [-f <f>]                                                    show old version, re-download, show new version
+       imc unpack <mod> [--out <dir>] [--unpacker repak|unrealpak] [-f <f>]                          raw extract mod with repak (default: E:\TEMP_icarus_mods\build\.cache\extracted; a raw file path is accepted too)
 
 Options:
   -v, --version           print version
@@ -178,31 +186,58 @@ Options:
       --week [<num>]      deploy into a w<num> subfolder (Friday release cycle; bare --week = the release-aware current content update week - no fetch, a cached steamcmd record that already has the new update counts)
       --data <folder>     use an alternative (unpacked DATA.pak) game data folder (e.g. different version)
   -o, --out <dir>         output target: repack = a directory, or a .pak file (used verbatim); unpack / mods download / mods extract = the output root directory
+      --modlist <file>    repack: read mod inputs from a file/stdin IN ADDITION to the positional mods (repeatable, expanded in command-line order; one mod per line, blank/# comment lines skipped; a .EXMOD file uses its Mods[] Rank order;
+                          "-" reads stdin, usable once per run)
       --unpacker <tool>   force the pak backend for .pak extraction in unpack / mods extract ("repak"|"unrealpak"; default: repak)
-      --force             with setup data / all: force re-extract (overwrite) of game data; pack/merge: bypass merge safety errors (incl. payload conflicts); mods meta: overwrite existing .modinfo.json/.readme.md sidecars; other mods flows: ignored
+      --force             with setup data / all: force re-extract (overwrite) of game data; pack/merge: bypass merge safety errors (incl. payload conflicts); mods meta: overwrite existing .modinfo.json/.readme.md sidecars;
+                          mods extract <names>: overwrite a locally patched extracted mod
       --force-uassets     pack/merge only: same as --force, but ONLY for cooked asset binaries (.uasset/.uexp/.ubulk/.umap/.upk) - no uasset merging exists yet, so the later mod's asset wins
-      --fresh             with imc mods (list / search / update): ignore caches, refetch (list + per-repo modinfo/readme/merged repo list); with imc data: also refetch the steamcmd game-update check
+      --fresh             with imc mods (list / search / update): ignore caches, refetch (list + per-repo modinfo/readme/merged repo list); with imc data / imc game updates: also refetch the steamcmd game-update check
       --simple            with bare imc mods update ONLY: print just the mods with updates available (warnings show too); "No updates available" when none; rejected with named mods / list / search
-      --edit [<id>]       repack: pause before EXMOD patching; writes E:\TEMP_icarus_mods\app_temp\edits\prompt.<id> and waits for
+  -f, --filter <f>        with imc mods / repack / unpack: AND-filter the results or operands (repeatable, no search term needed);
+                          field:value with name|author|version|week|compatibility|imageURL|readmeURL|description|files|filetype|id|any|all|*
+                          comma = OR across fields ("name,readme:cave"); "/re/" or "/re/i" = regex (bad flags/syntax is a hard error,
+                          never a plain term); a bare value is another name+description term; empty value = no-op;
+                          "id:<owner>/<file>" (also gh:/git+) matches the constructed id first, then the entry id; on a positional
+                          term/operand a regex needs a field prefix ("name:/re/") - a bare "/re/" there is a path, then an id, then fuzzy
+      --files             with imc mods (list / search): also print every downloadable file of a mod (as ids)
+      --edit [<id>]       repack: pause before EXMOD patching; writes E:\TEMP_icarus_mods\build\.cache\edits\prompt.<id> and waits for
                           PRESS ANY KEY (e = edit in with AI: pick from opencode|opencode mini|baio|claude|codex|agy|aider|goose; ESC/Ctrl+C cancels),
-                          files E:\TEMP_icarus_mods\app_temp\edits\continue.<id> / E:\TEMP_icarus_mods\app_temp\edits\cancel.<id>.
+                          files E:\TEMP_icarus_mods\build\.cache\edits\continue.<id> / E:\TEMP_icarus_mods\build\.cache\edits\cancel.<id>.
                           <id> (12 hex) reuses an existing prompt.<id> and skips straight to the wait
       --editid <setid>    repack: ENFORCE the edit session id (never regenerated; the value must be 12 hex or the run errors).
-                          A watcher tool can pre-create E:\TEMP_icarus_mods\app_temp\edits\continue.<setid> /
-                          E:\TEMP_icarus_mods\app_temp\edits\cancel.<setid> before the run; EXISTING signal files are not cleared - stale ones resolve the pause.
+                          A watcher tool can pre-create E:\TEMP_icarus_mods\build\.cache\edits\continue.<setid> /
+                          E:\TEMP_icarus_mods\build\.cache\edits\cancel.<setid> before the run; EXISTING signal files are not cleared - stale ones resolve the pause.
 
 Repack mod(s) - information:
   EXMODs applied and merged in input order.
-  Default out: E:\TEMP_icarus_mods\repacked (config pak_output_dir, relative = under app_temp_dir)
+  Default out: E:\TEMP_icarus_mods\build\.cache\repacked (config pak_output_dir, relative = under app_temp_dir)
   Merge of several mods: fixed pack name "IMC_Merged_Mod_P.pak" (an --out <file>.pak is used verbatim and its base name is reflected in the merged EXMOD + .md list).
   --out/-o also works for mods download / mods extract / unpack (output root dir). NOTE: files saved to a CUSTOM download dir are not
   auto-discovered by name (name resolution only scans the config downloads dir) - extract/pack them via their archive PATH instead.
+  --modlist <file> ADDS mod inputs to the positional list (repeatable, expanded at its command-line position; a bare "-" operand means the same stdin list):
+  plain text one mod per line, or a merged .EXMOD (Mods[] Rank order); "-" = stdin, usable once per run.
   <mod> variations: bare name ("Teleporter" = extracted dir) | path to file.pak/.exmodz/.zip | bare archive name found in downloads
   ... bare name as last try also matches a downloaded *.modinfo.json (exact base or mods[0].name) -> "<base>.exmodz"/"<base>.pak"/"<base>_P.pak"/"<base>.zip"
   (e.g. "Donovan's More Points" -> MorePoints.EXMODZ)
 
+Filters (imc mods / repack / unpack):
+  -f, --filter <f>      repeatable; every filter is ANDed with the others AND with the "<search term>" (a filter needs no term).
+    <field>:<value>     name, author, version, week (or compatibility), imageURL, readmeURL, description, files, filetype, id,
+                        any (aliases: all, *) = every field at once. Comma = OR inside ONE filter: "name,readme:cave".
+    <value>             case-insensitive substring; "/re/" or "/re/i" = regex (invalid flags or syntax is a hard error, never a
+                        plain term). A value with NO known field prefix is just another search term over name + description
+                        (fuzzy) - so -f works without a positional term.
+    files:              matches the WHOLE file URL; filetype: matches the files{} KEY (exmodz/pak/zip/...).
+    id:<id>             constructed "<owner>/<file-stem>" (and "<owner>/<repo>[/<dirs>]/<file-stem>") first, then the entry id;
+                        gh:/git+ are aliases. Trailing "#<branch>" and "@<qualifier>" (must come LAST): "@w<n>" = week n,
+                        "@all" = All-week mods or the current content week, "@<version>" = that version, an empty "@" = no
+                        filter. Operand/term order: URL -> field-prefixed regex ("name:/re/") -> path -> id -> fuzzy; a bare
+                        "/re/" on an operand is a PATH, never a regex.
+    --files             with imc mods (list / search): list every container of a mod as "<mod-id>/<files-key>".
+
 Config file:
-  Trying to load config store first: E:\TEMP_icarus_mods\app\config.json
+  Trying to load config store first: E:\TEMP_icarus_mods\build\config.json
   Second: C:\Users\nabil\.config\icarus-mod-cli\config.json
   See `imc config` for details.
 
@@ -213,5 +248,5 @@ Adding your own mods repo (public repo list):
   up from the gist comments - setup/repos and "imc mods" list them like any other repo.
 
 Content Update:
-  Current content update week: w259 (w1 = Fri 2021-12-10)
+  Current content update week: w260 (w1 = Fri 2021-12-10)
 ```
