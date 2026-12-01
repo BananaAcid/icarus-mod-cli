@@ -1,5 +1,5 @@
 <table><tr><td>
-<img width="300" height="300" alt="icon" src="https://github.com/user-attachments/assets/744e08a5-4265-41c5-b357-ce4b43efe2b9" />
+<img width="300" height="300" alt="icon" src="https://raw.githubusercontent.com/BananaAcid/icarus-mod-cli/refs/heads/main/ref/icon-856.png" />
 </td><td>
  
 ```
