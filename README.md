@@ -37,6 +37,12 @@ It creates merged mods compatible to [Jimk72/Icarus-Mod-Manager](https://github.
 - supports Win10+/Server 2019+, MacOS, Linux
 - single binary
 
+> [!IMPORTANT]
+> During dev, code is not yet released and not all OS targets build (version < 1.0.0)
+>
+> Building mods and merging is stable -> making the first windows binary available.
+> Supporting all mods IMM does and from the same repos IMM does as well.
+
 **0.1.60**
 - support for .EXMOD/.EXMODZ, and Laanp Script natively
 - merges all content like folders (like UI folders)
@@ -81,12 +87,6 @@ It creates merged mods compatible to [Jimk72/Icarus-Mod-Manager](https://github.
 - maybe a TUI
 - example scripts for weekly updating and repacking
 - ...
-
-> [!IMPORTANT]
-> During dev, code is not yet released and not all OS targets build (version < 1.0.0)
->
-> Building mods and merging is stable -> making the first windows binary available.
-> Supporting all mods IMM does and from the same repos IMM does as well.
 
 ## Installation
 
