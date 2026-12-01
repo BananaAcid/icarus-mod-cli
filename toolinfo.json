@@ -1,0 +1,15 @@
+{
+  "tools": [
+    {
+      "name": "Icarus Mod CLI (IMC)",
+      "author": "BananaAcid",
+      "version": "0.1.100",
+      "compatibility": "all",
+      "description": "Terminal-only Icarus mod manager and repacker for the weekly content updates (desktop and dedicated server). Merges .EXMOD/.EXMODZ, .pak, laanp Script and CrystalFerrai patch mods into one IMM-compatible pak, searches and downloads mods from the same repositories as IMM, and prints JSON for automated update scripts.",
+      "fileType": "zip",
+      "fileURL": "https://github.com/BananaAcid/icarus-mod-cli/releases/download/v0.1.100/imc-windows-x64.zip",
+      "imageURL": "https://raw.githubusercontent.com/BananaAcid/icarus-mod-cli/refs/heads/main/ref/icon-856.png",
+      "readmeURL": "https://raw.githubusercontent.com/BananaAcid/icarus-mod-cli/main/imc.v0.1.100.readme.md"
+    }
+  ]
+}
