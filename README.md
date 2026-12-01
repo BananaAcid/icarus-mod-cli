@@ -68,7 +68,18 @@ It creates merged mods compatible to [Jimk72/Icarus-Mod-Manager](https://github.
 - inbuild IMC update
 - uasset patching
 
-**> 0.1.100**
+**> 0.1.100** *WiP*
+- `--edit` prompt update to include steam depot access info for deeper debugging
+- convert paks (data json) to EXMOD, with optional depot download for correct data diffing
+- uasset merging (and UE engine check for uasset re-baking)
+- NexusMods as registry
+- Steam Workshop as registry
+- multiple deploy targets, local and remote (ftp/ssh)
+- MCP server for IMC
+- mod analysis using AI (currently AI debugging is only available while merging with `--edit`)
+- log analysis using AI
+- maybe a TUI
+- example scripts for weekly updating and repacking
 - ...
 
 > [!IMPORTANT]
@@ -76,12 +87,6 @@ It creates merged mods compatible to [Jimk72/Icarus-Mod-Manager](https://github.
 >
 > Building mods and merging is stable -> making the first windows binary available.
 > Supporting all mods IMM does and from the same repos IMM does as well.
->
-> Not yet available:
-> - uasset merging
-> - convert paks (data json) to EXMOD
-> - code cleanup
-> - ...
 
 ## Installation
 
