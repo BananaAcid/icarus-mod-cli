@@ -81,8 +81,7 @@ It creates merged mods compatible to [Jimk72/Icarus-Mod-Manager](https://github.
 - 🗹 --json for all commands (except setup commands)
 - 🗹 Example scripts for weekly updating and repacking
 - 🗹 Command documentation (detailed)
-- ☐ NexusMods as registry
-- ☐ Steam Workshop as registry
+- ☐ Maybe NexusMods as registry
 - ☐ Multiple deploy targets, local and remote (ftp/ssh)
 - ☐ MCP server for IMC
 - ☐ Mod analysis using AI (currently AI debugging is only available while merging with `--edit`)
