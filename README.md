@@ -75,17 +75,20 @@ It creates merged mods compatible to [Jimk72/Icarus-Mod-Manager](https://github.
 - uasset patching
 
 **> 0.1.100** *WiP*
-- `--edit` prompt update to include steam depot access info for deeper debugging
-- convert paks (data json) to EXMOD, with optional depot download for correct data diffing
-- uasset merging (and UE engine check for uasset re-baking)
-- NexusMods as registry
-- Steam Workshop as registry
-- multiple deploy targets, local and remote (ftp/ssh)
-- MCP server for IMC
-- mod analysis using AI (currently AI debugging is only available while merging with `--edit`)
-- log analysis using AI
-- maybe a TUI
-- example scripts for weekly updating and repacking
+- 🗹 `--edit` prompt update to include steam depot access info for deeper debugging
+- 🗹 Convert paks (data json) to EXMOD, with optional depot download for correct data diffing
+- 🗹 UAsset merging 
+- 🗹 --json for all commands (except setup commands)
+- 🗹 Example scripts for weekly updating and repacking
+- 🗹 Command documentation (detailed)
+- ☐ NexusMods as registry
+- ☐ Steam Workshop as registry
+- ☐ Multiple deploy targets, local and remote (ftp/ssh)
+- ☐ MCP server for IMC
+- ☐ Mod analysis using AI (currently AI debugging is only available while merging with `--edit`)
+- ☐ Log analysis using AI
+- ☐ Maybe a TUI
+- ☐ Maybe UE engine check for uasset re-baking (only relevant if Icarus changes UE Engine)
 - ...
 
 ## Installation
