@@ -20,6 +20,7 @@ It creates merged mods compatible to [Jimk72/Icarus-Mod-Manager](https://github.
 - it is terminal only (commandline)
 - can be used with dedicated servers 
 - most methods can optionally return json - for automation / update scripts (for automated updating of game and servers)
+- MCP server included to have AI automate mod packing / this API HTTP Rest Server can also be used by scripts directly
 - **supported mod types:** (this means more mods then IMM)
   - .EXMOD/.EXMODZ
   - .PAK files
@@ -77,15 +78,18 @@ It creates merged mods compatible to [Jimk72/Icarus-Mod-Manager](https://github.
 **> 0.1.100** *WiP*
 - 🗹 `--edit` prompt update to include steam depot access info for deeper debugging
 - 🗹 Convert paks (data json) to EXMOD, with optional depot download for correct data diffing
-- 🗹 UAsset merging 
+- 🗹 UAsset merging
 - 🗹 --json for all commands (except setup commands)
 - 🗹 Example scripts for weekly updating and repacking
 - 🗹 Command documentation (detailed)
-- ☐ Maybe NexusMods as registry
+- ☐ Maybe NexusMods as registry (requires access token/login - at least free user login)
 - ☐ Multiple deploy targets, local and remote (ftp/ssh)
-- ☐ MCP server for IMC
+- 🗹 MCP server for IMC (http stream, stdio)
 - ☐ Mod analysis using AI (currently AI debugging is only available while merging with `--edit`)
 - ☐ Log analysis using AI
+- ...
+
+**future options**
 - ☐ Maybe a TUI
 - ☐ Maybe UE engine check for uasset re-baking (only relevant if Icarus changes UE Engine)
 - ...
