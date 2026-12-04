@@ -84,16 +84,18 @@ It creates merged mods compatible to [Jimk72/Icarus-Mod-Manager](https://github.
 - 🗹 --json for all commands (except setup commands)
 - 🗹 Example scripts for weekly updating and repacking
 - 🗹 Command documentation (detailed)
-- ☐ Maybe NexusMods as registry (requires access token/login - at least free user login)
+- 🗹 NexusMods as registry (requires access token/login - at least free user login)
+- ☐ UE5SS support and UE5SS mods support
 - 🗹 Multiple deploy targets, local and remote (ftp/ssh/dav)
 - 🗹 MCP server for IMC (http stream, stdio)
-- ☐ Mod analysis using AI (currently AI debugging is only available while merging with `--edit`)
+- ☐ Mod analysis using AI (AI debugging is available while merging with `--edit` and be with `imc help`)
 - ☐ Log analysis using AI
 - ...
 
 **future options**
 - ☐ Maybe a TUI
 - ☐ Maybe a WebUI + App window
+- ☐ possible to register IMC for nxm:// links (NexusMods protocol)
 - ...
 
 ## Installation
