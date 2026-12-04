@@ -18,7 +18,8 @@ An Icarus Mod Manger *(IMC)* commandline tool to manage and repack mods (for wee
 
 It creates merged mods compatible to [Jimk72/Icarus-Mod-Manager](https://github.com/Jimk72/Icarus_Software) *(IMM)*, but with a few bells and whistles
 - it is terminal only (commandline)
-- can be used with dedicated servers 
+- can be used with dedicated servers
+- Uasset merging and UAsset re-baking (to support UE version changes)
 - most methods can optionally return json - for automation / update scripts (for automated updating of game and servers)
 - MCP server included to have AI automate mod packing / this API HTTP Rest Server can also be used by scripts directly
 - **supported mod types:** (this means more mods then IMM)
@@ -79,6 +80,7 @@ It creates merged mods compatible to [Jimk72/Icarus-Mod-Manager](https://github.
 - 🗹 `--edit` prompt update to include steam depot access info for deeper debugging
 - 🗹 Convert paks (data json) to EXMOD, with optional depot download for correct data diffing
 - 🗹 UAsset merging
+- ☐ UAsset re-baking - with UE engine check for games uasset (only relevant if Icarus changes UE Engine)
 - 🗹 --json for all commands (except setup commands)
 - 🗹 Example scripts for weekly updating and repacking
 - 🗹 Command documentation (detailed)
@@ -92,7 +94,6 @@ It creates merged mods compatible to [Jimk72/Icarus-Mod-Manager](https://github.
 **future options**
 - ☐ Maybe a TUI
 - ☐ Maybe a WebUI + App window
-- ☐ Maybe UE engine check for uasset re-baking (only relevant if Icarus changes UE Engine)
 - ...
 
 ## Installation
