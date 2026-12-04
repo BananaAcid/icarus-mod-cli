@@ -104,6 +104,10 @@ It creates merged mods compatible to [Jimk72/Icarus-Mod-Manager](https://github.
 2. Open your terminal and navigate to the unzipped imc binary
 3. Type `imc setup all` ... it will unpack needed files, create a config, download dependencies. See the help below 
 
+## Third-party notices
+
+IMC bundles third-party code (the `uasset-wasm` Rust backend, `rfc6902`, and the Bun runtime). Copyright notices and license texts are in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md); `LICENSE` and `THIRD-PARTY-NOTICES.md` are both included in every release archive.
+
 ## Usage example
 
 ```bash
