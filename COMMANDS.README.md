@@ -5,8 +5,9 @@ Every command, its positionals, its flags and its defaults. For worked end-to-en
 [`AUTOMATION.README.md`](AUTOMATION.README.md); for workflows, mod formats and troubleshooting see
 [`FAQ.README.md`](FAQ.README.md). `imc --help` prints the same surface in one screen.
 
-`imc` below means the installed binary. From a source checkout use
-`bun imc.ts` with the same arguments.
+`imc` below means the installed executable (`imc.exe`). From a source checkout use
+`bun imc.ts` with the same arguments. Always quote arguments that contain `&` (signed URLs);
+signed values are redacted in output.
 
 ## JSON, streaming and progress
 
@@ -411,9 +412,11 @@ List every mod in the merged repos, or fuzzy-search.
   (display name) and `registryType` (type id, e.g. `NMR`).
 - **Text**: the last column is `| registry: <display name>` (e.g. `NexusMods Registry`).
 - **Flags**: `--description`, `--readme`, `--files`, `-f`, `--fresh`.
-- **`--readme` source**: the modinfo entry's own `readmeURL` is preferred. A shared author
+- **`--readme` source**: a `mij` entry's own `readmeURL` is preferred. A shared author
   document is narrowed to that mod's `#`/`##`/`###` section; a dedicated readme is shown whole.
   The repo-level README is only the fallback: no `readmeURL`, or one that cannot be resolved/read.
+  `NMR` rows use that mod's full Nexus description (fetched lazily per mod); `cfr`/`mir` serve their
+  section/inline readme.
 
 ## mods download
 
@@ -425,7 +428,20 @@ imc mods download [--description] [--readme] [--json] [-f <f> ...]
 Download mods by name, stable id, per-file id or URL. With **no names** it lists what is already
 downloaded (local only, no network).
 
+- **Nexus links**: `<mod>` may be our marker `nexus://<domain>/<id>` or the site's
+  `nxm://<domain>/mods/<id>/files/<fid>?key=…&expires=…`. A full link pins the exact file and
+  authorizes one `download_link` call with the pair (works on a free account, no API key). The pair
+  is never stored or echoed; collections are rejected. Quote the link in the shell.
+- **Direct URLs**: an `http(s)` archive URL whose path ends in `.pak`/`.exmodz`/`.zip`/`.exmod` is
+  the file. A path without an extension is accepted when a sibling `modinfo.json` names the mod
+  **or** the response advertises the archive name in `Content-Disposition` - which is what a
+  browser-copied Nexus/CDN download link does. Always quote the URL so the shell does not split on
+  `&`; signed values (`key`, `expires`, `user_id`, `h`, `signature`, `x-amz-*`) are redacted in
+  every printed line and JSON record.
 - **Default target**: `downloads_dir` (relative under `app_temp_dir`).
+- **NexusMods**: the API download link needs a key. Without one (or on a free account) the command
+  prints the mod page and a `Manual download:` line naming the configured `downloads_dir` where the
+  browser archive belongs.
 - **JSON (names)**: NDJSON — `{name, ok, archive, version, author, week, repo}` per name, then
   `{ok, downloaded, failed, mods:[…]}`.
 - **JSON (listing)**: streamed array of local rows.

@@ -19,8 +19,9 @@ inlines them. If no AI harness is installed, `imc help` prints OpenCode install/
 instructions — `imc` never installs anything itself. See
 [Asking an AI for help](#113-asking-an-ai-for-help).
 
-`imc` below means the installed binary. From a source checkout (the `app/` directory) use
-`bun imc.ts` with the same arguments.
+`imc` below means the installed executable (`imc.exe` on Windows). From a source checkout (the
+`app/` directory) use `bun imc.ts` with the same arguments. Quote any argument that contains `&`
+(a signed download URL does): the shell splits it otherwise.
 
 ## Contents
 
@@ -303,9 +304,14 @@ imc mods download                     # no names: list what is already downloade
 
 Downloads land in `downloads_dir` unless `--out` is given. A download also writes the sidecar
 metadata (`<archive>.modinfo.json`, `<archive>.readme.md`). A direct archive URL works when the
-file name or a sibling `modinfo.json` identifies it; a web page URL does not. A **custom** `--out`
-folder is not auto-discovered by name later; pass the archive path, or extract it with `--out` as
-well.
+file name, a sibling `modinfo.json`, or the response's `Content-Disposition` identifies it - so a
+browser-copied Nexus CDN link with an opaque path downloads as its advertised `.zip`; a web page URL
+does not. A **custom** `--out` folder is not auto-discovered by name later; pass the archive path,
+or extract it with `--out` as well.
+
+> Quote URLs: `&` separates commands in `cmd`/PowerShell, so always wrap a copied URL in double
+> quotes (`imc mods download "https://...?md5=...&expires=..."`). Signed query values are redacted
+> in every printed line.
 
 ### 5.3 Extract
 
@@ -764,7 +770,24 @@ searchable list, then downloads from the URLs they declare.
 
 NexusMods discovery is anonymous. Downloads use a key from `IMC_NEXUS_API_KEY` or
 `credentials.json` (`{"nexus":{"apiKey":"…"}}`) — never `config.json`. Without a key (or on a free
-account) the command prints the mod page and the manual / “Mod manager download” path.
+account) the command prints the mod page and the manual / “Mod manager download” path, plus a
+`Manual download:` line with the configured `downloads_dir` where the archive belongs.
+
+### 9.1.1 Downloading with a Nexus link
+
+`imc mods download` also accepts your stored marker and the site's own links:
+
+```powershell
+imc mods download "nexus://icarus/429"                                  # our marker
+imc mods download "nxm://icarus/mods/429/files/3565?key=…&expires=…"    # official link
+```
+
+A full `nxm://` link names the exact file and carries the website-minted `key`/`expires` pair, so it
+needs **no** API key and works on a free account (one request instead of two). Get it from the mod
+page: **Files** tab → right-click **Mod manager download** → *Copy link address* → paste it quoted
+(PowerShell splits on `&`). The pair is short-lived: if it is rejected, copy a fresh link. imc treats
+it as a credential — it is never stored, cached, written to a sidecar or shown in output or `--json`.
+The stored marker and the `file:` column stay `nexus://<domain>/<id>`; `nxm://` is only an input.
 
 Out of the box, `imc` combines a built-in community source list with the local registry.
 `imc repos` shows exactly what is active; `imc repos --fresh` refetches the list.
@@ -845,7 +868,7 @@ name and version, the content week, and whether the problem happens with that mo
 | `imc mods` is empty | repositories not fetched | `imc setup repos`, then `imc setup mods` |
 | search finds nothing | too narrow a filter or a typo | drop filters, try `--fresh`, try the author or id |
 | download fails | dead URL, HTML page instead of an archive | open the URL in a browser; report it to the repo owner |
-| `No downloadable archive at URL` | the URL is a page, not a raw file, and has no sibling index | download the archive manually and use its path |
+| `No downloadable archive at URL` | the URL is a page, not a raw file, has no archive extension in its path, no sibling index and no `Content-Disposition` file name | download the archive manually and use its path |
 | extract fails | corrupt or unsupported archive | re-download; try `--unpacker unrealpak`; check 7-Zip |
 | `mods update` sees nothing | missing `.modinfo.json` sidecars | `imc mods meta all --fresh` |
 | `MOD WEEK UNKNOWN` | the mod declares no week | pass `--week <n>`, `--base`, `--depot` or `--manifest` |

@@ -10,12 +10,13 @@ per-command reference (flags, values, defaults, JSON shapes) is
 [`FAQ.README.md`](FAQ.README.md). Command-gap findings and output/JSON design decisions live in the
 wiki's [completed command-backlog record](wiki/pages/imc-command-backlog.md).
 
-`imc` below means the installed binary. The helpers take a **single executable** through the `IMC`
-environment variable, so from a source checkout point it at a small wrapper at the repo root (for
-example an `imc.cmd` that runs `bun app\imc.ts`); `IMC="bun imc.ts"` will not work because
-the helpers invoke it as one command. A wrapper outside the app directory also shifts how a
-**relative** `app_temp_dir` resolves (the helper anchors it to the executable's directory), so
-prefer an absolute `app_temp_dir` when wrapping.
+`imc` below means the installed executable (`imc.exe`). The helpers take a **single executable**
+through the `IMC` environment variable, so set `IMC` when `imc` is not on `PATH`;
+`IMC="bun imc.ts"` will not work because the helpers invoke it as one command. A source checkout
+can point `IMC` at the dev launchers (`app\imc.ps1` in PowerShell, `app\imc.cmd` in `cmd.exe`).
+A wrapper outside the app directory also shifts how a **relative** `app_temp_dir` resolves (the
+helper anchors it to the executable's directory), so prefer an absolute `app_temp_dir` when
+wrapping.
 
 Contents:
 
