@@ -42,22 +42,23 @@ to work and repacking/merging is stable, but it is still beta software.
 - mod bundles (a zip that contains several mods, handled as one input)
 - IMM Merge Options (shipped as ordinary EXMODs, still IMM-compatible)
 
-## What is new in 0.1.100
+## What is new in v0.1.100
 
 - several registry sources next to the Project Daedalus mods database:
   - Gist registry (open mod repo list, independent of any mod manager author)
   - local `registry.json` (for testing, or for a dedicated server)
   - CrystalFerrai readme registry
+  - NexusMods registry (anonymous search/metadata; key-based download, since 0.1.120)
   - inbuilt IMM Merge Options registry
-- three repository formats: ModInfo JSON, CrystalFerrai readme, and ModInfo Repository
+- four repository formats: ModInfo JSON, CrystalFerrai readme, ModInfo Repository
   (a `modinfo.json` that carries its own file and readme payloads - practical for local
-  or network distribution)
+  or network distribution), and the NexusMods GraphQL catalogue
 - native download and merge of CrystalFerrai mods, including their `.patch` source mods
 - stable, readable mod ids:
   `[id:]owner[/repo][/optional_dirs]/modfile[.ext][#branch][@version|@wN]`
   for example `Jimk72/Jimk_Cupboard_Signs` or `id:Jimk72/Jimk_Cupboard_Signs`
 - search by field with `-f`/`--filter`: name, author, version, week, readmeURL, imageURL,
-  description, files, filetype, id, any; comma = OR, `/re/` = regular expression
+  description, files, filetype, id, registry/source, any; comma = OR, `/re/` = regular expression
 - mod bundles are unpacked and merged as one input
 - `imc update` lets the CLI update itself (release list, pre-releases, JSON)
 - uasset patching through the CrystalFerrai channel
@@ -65,7 +66,8 @@ to work and repacking/merging is stable, but it is still beta software.
 ## Installation
 
 1. Download `imc-windows-x64.zip` from the releases page and unzip it into a folder of
-   your choice (the current preview release ships a Windows x64 build).
+   your choice (the current preview release ships a Windows x64 build). The archive contains
+   the executable, `LICENSE` and `THIRD-PARTY-NOTICES.md` - keep those two files with it.
 2. Open a terminal in that folder.
 3. Run `imc setup all` once. It creates the config, downloads the helper tools
    (repak, UnrealPak, 7-Zip) and prepares the game data cache.
@@ -118,7 +120,19 @@ else { Write-Host "Mod updates available: NONE" }
   after a game update; the next pack does it automatically when the cache is stale.
 - No installer is shipped - IMC is a single executable. Code signing is not provided.
 - Planned, but not part of 0.1.100: converting pak-only mods into EXMOD or `.patch` mods,
-  uasset merging, NexusMods and Steam Workshop registries, remote deploy targets.
+  uasset merging, Steam Workshop registries, remote deploy targets.
+
+## Third-party notices
+
+IMC itself is MIT-licensed. It bundles third-party code (the `uasset-wasm` Rust backend,
+`uasset-wasm2`/UAssetAPI, `rfc6902`, and the Bun runtime) and contains code ported or
+derived from **IcarusModManager** by Crystal Ferrai (Apache-2.0, Copyright 2025) - the
+`cfp` patch channel: `app/crystalferrai_parser.ts` and the `uasset-wasm2`
+`ActorIntegrator`/`AssetCopy` C# integrators.
+
+Copyright notices and the full license texts (MIT, BSD-3-Clause, Apache-2.0) are in
+[THIRD-PARTY-NOTICES.md](https://github.com/BananaAcid/icarus-mod-cli/blob/main/THIRD-PARTY-NOTICES.md);
+`LICENSE` and `THIRD-PARTY-NOTICES.md` are both included in the release archive.
 
 ## Links
 

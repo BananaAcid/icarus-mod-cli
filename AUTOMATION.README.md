@@ -48,7 +48,9 @@ The recipes below assume `imc` is on `PATH` and target this loop:
 | `3` | setup or pack/merge failure — "never deploy after a failed pack" |
 
 `imc mods update` (bare) is informational and **always exits 0** — read `summary.updates` from
-`--json`. `imc mods update all` uses `0/1/2` for the downloads it performed.
+`--json`. `imc mods update all` uses `0/1/2` for the downloads it performed and reports skipped
+pins under `updateAll.pinned` / `updateAll.pinnedMods`. `imc mods pin` / `imc mods unpin` return
+`{ok, action, file, pins}` (list) or the added/removed lists (mutation).
 
 **Streams:** human results go to stdout; warnings/conflicts/errors go to stderr (and so does the
 interactive activity line). A non-empty stderr is not a failure signal; use the exit code. Expected
@@ -75,12 +77,30 @@ context for a bug report.
 imc help --no-wait                      # prompt.<id> + prompt_data.json.<id> under edits_dir
 imc help --json | ConvertFrom-Json      # session document; .promptFile points at the prompt
 imc help --json --editid 0123456789ab   # fixed id for watchers/tests
+imc help --prompts --json | ConvertFrom-Json   # catalog: key/what/placeholders/text + loaded sources
 ```
 
 - Exit `0`; nothing pauses, no signal files are created and no AI is launched.
-- The prompt references the local docs (absolute paths) when present, otherwise their GitHub
-  URLs; `docs.*.source` in the document says which.
-- `imc setup opencode` prints the harness instructions. `imc` never installs an AI harness.
+- The prompt references the local docs (absolute paths, including `wiki/index.md`) when present,
+  otherwise their GitHub URLs; `docs.*.source` in the document says which.
+- `imc help --prompts` is the provenance surface: `sources[0]` is `"<packaged prompts.json>"` and
+  every merged user file follows. Each catalog entry is `{key, what, placeholders, text}`.
+- `imc setup opencode` prints the harness instructions (a short status plus the instructions when a
+  harness is installed). `imc` never installs an AI harness. `setup all` finishes with the
+  informational `duckcli` then `opencode` reports: status when installed, instructions otherwise.
+- `imc setup imc-handler` registers the per-user `imc://` protocol handler (also part of `setup all`);
+  `--dry-run` prints the plan and `--unregister` removes only imc's own key/file.
+- `imc setup uassetapi` reports the cooked-asset backend this build can use (the UE5-capable
+  backend); it exits `0` when the embedded bundle answers and `3` when the build has none. The
+  bundle is baked in by `builder/build_bun.mjs --ue5`; `setup uassetapi` never installs or builds
+  anything. `setup all` runs it as an informational step (a build without the bundle does not fail
+  the run) and ends by naming the only target it did not trigger (the unselected pak tool); that
+  list is text-only, so `--json` consumers should read `steps` (did run) instead.
+- `imc setup repak --check` is the read-only version check: exit `0` when the installed `repak`
+  matches the pin, `3` when it is missing or differs. `--json` carries
+  `{ok, target, check, installed, pinned, matches}`; `--force` re-downloads the pinned binary.
+  `--check` and `--force` together are refused (exit `1`) - branch on the `--check` exit code and
+  run `--force` separately. `--force` is accepted by `setup data`/`all`/`repak` only.
 - For the interactive variant, run `imc help` and press `e`; signal files (`continue.<id>` /
   `cancel.<id>`) still work for scripted watchers.
 
@@ -186,6 +206,27 @@ if ($state.Reasons.Count -gt 0) { exit 10 } else { exit 0 }
 `imc status --json` is the offline authority for repack/deploy; `imc mods update` adds the
 "updates available" reason. Neither fetches the network beyond what the cached checks already hold.
 
+`status.assetBackend` reports the cooked-asset backend without any extra call:
+`{configured, id, name, maxEngine, installed, version, uassetApi, path, error}`. `maxEngine` is the
+highest engine the selected backend can write (`UE4.27` for the default `wasm`, `UE5.7` for
+`uassetapi`). A script that must not pack UE5 assets with the wrong backend can gate on
+`.assetBackend.maxEngine` and `.assetBackend.installed`. The UAssetAPI backend is bundled in source
+runs and `--ue5` builds, so `path` is `null` until an explicit sidecar (`UASSET_WASM2_BIN` or a
+binary under `<app_temp_dir>/uasset-wasm2/`) overrides it; `imc setup uassetapi` is the report step. Compiled release
+builds omit the embedded bundle unless built with `--ue5` (the game is still UE4.27), so on such a
+build a selected `uassetapi` reports `installed:false` with an `error` naming the
+`build:bun -- --ue5` rebuild unless a sidecar is configured.
+
+`status.engine` reports the installed build's engine/pak fingerprint, cached per game build:
+`{checkedAt, buildId, gameVersion, changelist, lastUpdated, generation, label, minorKnown, source,
+sampleAsset, legacyFileVersion, fileVersionUE4, fileVersionUE5, customVersionCount, pak, verdict,
+reason}`. `generation` is `UE4`/`UE5`/`unknown`; `pak` is `{mountPoint, version, versionMajor,
+encrypted, compression, entries, iostore}`; `verdict` is `ok`/`recook`/`refuse`/`unknown`. Gate a
+weekly job on `.engine.verdict` (`refuse` means no shipped backend can write that build) without a
+second call; an undetected engine is `unknown`, never a false refusal. The same `engine` object rides
+on pack/convert `--json` and on a game-target `deploy --json`; a `refuse` verdict also appears in
+pack `warnings`. `imc data --json` adds `warnings` only when IoStore (`.utoc`/`.ucas`) is present.
+
 ### 2.2 Update mods
 
 ```powershell
@@ -211,6 +252,19 @@ if ($rc -eq 2) { Write-Warning 'some update downloads failed; continuing with th
 
 `mods update all` only downloads. The `mods extract` step is what makes the new version visible to
 the packer.
+
+Pinned mods are skipped by every update, so a scheduled run never needs a per-mod exclusion list:
+
+```powershell
+& $IMC mods pin SomeFragileMod OtherMod   # once
+& $IMC mods pin --permanent VaultMe       # also move+rename into downloads\_pinned
+& $IMC mods pin --json                     # audit the store in CI (update-only vs permanent)
+```
+
+To update a pinned mod deliberately, pass a one-shot download pin
+(`& $IMC mods update "SomeFragileMod@asset:<id>"`); to allow normal updates again, `mods unpin`
+(which also restores files moved by a permanent pin). Pinned rows in `mods search` / `mods download`
+carry `pinned: "update"|"permanent"` in `--json` and a `| pinned` marker in text.
 
 ### 2.3 Include own / custom / manually downloaded mods
 
@@ -238,6 +292,12 @@ imc --modlist .\mods.txt --out D:\work\IMC_Merged_Mod_P.pak --deploy
 
 Caveat: files in a **custom** download dir (`mods download --out`) are not auto-discovered by name.
 Pass the archive path, or extract them first with `imc mods extract <path> --out <dir>`.
+
+`imc mods download` also accepts `imc://download/<mod>` / `imc://<mod>` operands (the OS handler
+form). A downloaded modpack/merged mod triggers a deploy question **only on an interactive TTY**;
+scripted runs never hang - they print the `imc deploy "<archive>"` hint. In `--json` the per-name
+record and the summary carry `mergedPack`, `deploySignals` and `deploySuggested`; a confirmed
+deploy that fails exits `3`.
 
 ### 2.4 Create a mergepack
 
@@ -281,6 +341,27 @@ Copy-Item -LiteralPath $pak -Destination (Join-Path $targetDir 'IMC_Merged_Mod_P
 
 `--deploy` copies the pak and, for a merged pack, the `<base>.md` list. It never deploys after a
 failed pack (exit 3).
+
+#### Deploy an already-built pack to a server
+
+`imc deploy` never repacks; use it when the pack already exists. `--name` renames the upload,
+`--readme` adds the readme as a separate file (bare = `<basename>.md`), and both accept `<week>`
+and `<version>`:
+
+```powershell
+$week = (& $IMC week --json | ConvertFrom-Json).week
+$pak  = Join-Path $p.Repacked 'IMC_Merged_Mod_P.pak'
+$name = "Icarus server modpack - w$week"
+
+imc deploy $pak --compress 7z --withpath --name $name --readme "<name>.md" `
+    --target 'D:\temp\icarus- server nabil-mod pak' `
+    --target 'ftps://user:pass@example.com/web' --json | ConvertFrom-Json
+```
+
+Uploaded files: `Icarus server modpack - w<week>.7z` and `Icarus server modpack - w<week>.7z.md`.
+The default compressed name already drops `.pak` and a trailing `_P` (`IMC_Merged_Mod_P.pak` →
+`IMC_Merged_Mod.7z`). `user:pass@` is redacted from stdout/JSON/errors; only the real transfer URL
+keeps it, so prefer `.env`/secret stores over literals on a command line.
 
 ### 2.6 Set a scheduler task
 
@@ -589,7 +670,11 @@ APPLY=1 DEPLOY=1 WEEK=260 ./sync.sh
 - `imc deploy` is the no-repack path: it uploads/copies a pak that is already built (or the newest
   one in `pak_output_dir`) to the game folder or to repeatable `--target` folders/URLs. Use it when
   the build is done and only the copy step failed or the target changed:
-  `imc deploy <mod> --target <folder|url> [--compress] [--json]` (`0` all, `1` none, `2` partial).
+  `imc deploy <mod> --target <folder|url> [--compress [7z|zip] [--withpath]] [--json]` (`0` all, `1` none,
+  `2` partial). `--withpath` stores the archive payload under `Icarus\Content\Paks\mods\`.
+  `ftp://`/`ftps://` uploads trust the server certificate by default (self-signed/expired mod
+  servers); add `--secure` to verify it. When curl fails, `duck` is retried as the fallback (it
+  resumes data-channel TLS sessions, which curl/Schannel cannot; FileZilla requires that).
   Non-native schemes need Cyberduck CLI; `imc setup duckcli` prints the install steps.
 
 ## 5. MCP clients (AI agents)
@@ -598,7 +683,9 @@ APPLY=1 DEPLOY=1 WEEK=260 ./sync.sh
 http://127.0.0.1:7331/mcp` by default); `imc start mcp-stdio` is the same protocol surface over
 stdio (opt-in, for clients that cannot speak HTTP). Both expose typed tools for every command
 surface plus `imc_run` for an arbitrary argv. Register the server once with the client; the client
-then calls tools instead of composing shell lines.
+then calls tools instead of composing shell lines. For direct URLs, request/response payloads and
+runnable curl / JavaScript `fetch` examples see
+[`APIENDPOINTS.README.md`](APIENDPOINTS.README.md).
 
 ```jsonc
 // OpenCode - remote Streamable HTTP (start `imc start mcp` yourself first)
@@ -634,7 +721,9 @@ then calls tools instead of composing shell lines.
 - Replace `<checkout>` with the path to the imc checkout (`bun` accepts forward slashes); the
   `imc` command form works once the binary is on `PATH`.
 - **Endpoint config**: `mcp_http_host` (default `127.0.0.1`, localhost only) and `mcp_http_port`
-  (default `7331`, `0` = OS picks) select the Streamable HTTP bind; the bound URL is logged to
+  (default `7331`, `0` = OS picks) select the Streamable HTTP bind; `--host <ip>` / `--port <n>`
+  override them for one run (e.g. `imc start mcp --host 0.0.0.0 --port 8100`). `--port` takes an
+  integer `0-65535`; `mcp-stdio` refuses both flags (no HTTP endpoint). The bound URL is logged to
   stderr. `0.0.0.0` exposes it with **no authentication**. The endpoint path is always `/mcp`.
 - **HTTP shape**: a JSON-RPC request returns `application/json`; a notification returns `202` with
   no body; `GET`/`DELETE` return `405` (`Allow: POST`). A foreign `Origin` is `403`, a non-JSON
@@ -644,7 +733,16 @@ then calls tools instead of composing shell lines.
   absolute overlay is the reliable choice.
 - **Every result is the real CLI**: `structuredContent` carries `{ok, exitCode, command, data}` when
   stdout is JSON; `isError` mirrors a non-zero exit. NDJSON commands come back as a parsed array.
-- **No interactive tools**: `--edit` is refused and `help`/`ai` always run with `--no-wait`. Use the
+- **No interactive tools**: `--edit` is refused and `help`/`ai` always run with `--no-wait`;
+  `help --prompts` is read-only and safe (the MCP tool exposes it as `prompts:true`). Use the
   normal terminal for a human edit pause.
 - Resources `imc://docs/commands`, `imc://docs/examples`, `imc://docs/automation` and
   `imc://docs/faq` expose the local READMEs to the client.
+
+## License and third-party notices
+
+`imc` is MIT-licensed. Third-party code and code ported or derived from a third-party source -
+including the Apache-2.0 **CrystalFerrai/IcarusModManager** `cfp` patch channel - are listed with
+their copyright notices and full license texts in
+[THIRD-PARTY-NOTICES.md](https://github.com/BananaAcid/icarus-mod-cli/blob/main/THIRD-PARTY-NOTICES.md).
+`LICENSE` and `THIRD-PARTY-NOTICES.md` ship with every release.

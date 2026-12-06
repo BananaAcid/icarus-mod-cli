@@ -29,16 +29,26 @@ Contents:
 imc setup all
 ```
 
-`setup all` runs, in dependency order: 7-Zip, the pak tool (repak, or UnrealPak when
-`pak_tool="unrealpak"`), game data, specs, `registry.json`, repo sources, the modinfo cache,
-`migrate`, then `mergeoptions`. It exits `0` when every step is usable and `3` otherwise — the
-same failure code as a failed pack.
+`setup all` runs, in dependency order: the `imc://` protocol handler, 7-Zip, the `uassetapi` backend
+report (informational), the pak tool (repak, or UnrealPak when `pak_tool="unrealpak"`), game data,
+specs, `registry.json`, repo sources, the modinfo cache, `migrate`, then `mergeoptions`; it finishes
+with the informational `duckcli` then `opencode` reports. It exits `0` when every step is usable and
+`3` otherwise — the same failure code as a failed pack. It ends by naming the only target it did not
+trigger: the unselected pak tool. In the two final reports an installed `duck` / OpenCode (or another
+AI harness) prints a short status, and a missing one prints the full instructions.
 
 Each step is also callable on its own:
 
 ```powershell
+imc setup imc-handler           # register imc:// links to `imc mods download` (per user)
+imc setup imc-handler --dry-run # show the registry/.desktop plan without changing anything
+imc setup imc-handler --unregister  # remove only imc's own registration
 imc setup 7zip                  # ZIP extraction fallback (tar/bsdtar/7z are used when present)
 imc setup repak                 # default pak tool
+imc setup repak --check         # read-only: installed repak vs the pinned release (exit 0 match, 3 mismatch)
+imc setup repak --force         # remove and re-download the pinned repak (recover a broken/outdated binary)
+                                # --check and --force are separate runs (combining them is refused)
+imc setup uassetapi             # report the cooked-asset backend this build has (no install; also an informational step in setup all; --ue5 builds include UE5 support)
 imc setup unrealpak             # fallback pak tool (primary when pak_tool="unrealpak")
 imc setup data                  # prepare the game-data cache
 imc setup data --force          # re-extract/overwrite the cached game data
@@ -50,10 +60,22 @@ imc setup migrate               # copy IMM's Extracted_Mods/TempDownload into th
 imc setup mergeoptions          # build IMM Merge Options as ordinary EXMOD mods
 imc setup opencode              # print OpenCode install/setup instructions (never installs)
 imc setup duckcli               # print Cyberduck CLI (duck) instructions (never installs)
+                                # both also print a short status when installed; direct calls always show the instructions
 ```
 
 `setup migrate` also writes missing `.modinfo.json` sidecars. `setup mergeoptions` registers its
 generated `mergeoptions_repo.json` in the local registry, so the options list like any other mod.
+
+To cook assets for a UE5 game build, select the embedded UAssetAPI backend for one run (a JSON
+overlay, never persisted). Nothing needs installing. Compiled release builds omit the embedded
+bundle (the game is still UE4.27); a maintainer rebuild with `builder/build_bun.mjs --ue5` bakes it
+in, otherwise point `UASSET_WASM2_BIN` at a prebuilt sidecar:
+
+```powershell
+'{ "asset_backend": "uassetapi" }' | Set-Content .\uassetapi.json
+imc -c .\uassetapi.json status          # shows the backend and the highest engine it can write
+imc -c .\uassetapi.json --modlist mods.txt --week --deploy
+```
 
 ## 1. Look at the install
 
@@ -64,15 +86,15 @@ imc config --descriptions  # just key -> description (add --json for a JSON map)
 imc config --initial       # the original bundled package.json defaults
 imc week                   # current content update week, e.g. 260 (bare integer)
 imc week --json            # {"week": "260"} (string)
-imc status                 # offline verdict: needs a repack? needs a deploy?
-imc status --json          # {week, extracted, pak, deployed, needsRepack, needsDeploy, ...}
+imc status                 # offline verdict: needs a repack? needs a deploy? + engine/pak fingerprint
+imc status --json          # {week, game, engine, extracted, pak, deployed, needsRepack, needsDeploy, assetBackend}
 imc repos                  # where mod info comes from
 imc repos --json           # {repos:[{url,type,typetitle}], total}
 imc data                   # cached game-data builds, their weeks and build ids
 imc data --json            # {week, update:{check,...}, data:[...]}
 imc data --fresh           # also refetch the steamcmd game-update check
 imc game updates           # installed vs available build (game + dedicated server)
-imc game updates --json    # {week, cacheDir, cacheBuildIds, apps:[...]}
+imc game updates --json    # {week, cacheDir, cacheBuildIds, engine, apps:[...]}
 imc -v                     # version
 imc -h                     # CLI help: the command surface (one screen)
 
@@ -81,16 +103,24 @@ imc -h                     # CLI help: the command surface (one screen)
 imc help                   # alias: imc ai
 imc help --no-wait         # write prompt.<id> + prompt_data.json.<id>, then exit (no pause/AI)
 imc help --json            # one session document; implies --no-wait
+imc help --prompts         # prompt catalog: each prompt's purpose, placeholders, text + override files
+imc help --prompts --json  # the same catalog as one machine-readable document
 imc setup opencode         # print OpenCode install/setup instructions (imc never installs it)
+
+# Debug/edit a mod with the same AI: the help prompt hands off to the repack pause.
+imc MyMod --edit           # press e to launch the agent; edit the extracted folder + .EXMOD
+imc MyMod --out D:\work\out --json   # verify the edited mod before deploying
 
 # any command accepts a JSON config overlay (deep-merged, never persisted)
 imc -c D:\work\config.override.json data --json
 ```
 
 The AI help prompt reads **local copies of the docs when they exist** (absolute paths next to the
-app) and the GitHub URLs otherwise; it never inlines them, and it tells the AI to read
-`FAQ.README.md` first. `imc help --json` reports the source actually used per document under
-`docs.*.source` (`local` or `url`).
+app, including `wiki/index.md`) and the GitHub URLs otherwise; it never inlines them, and it tells
+the AI to read `FAQ.README.md` first. `imc help --json` reports the source actually used per
+document under `docs.*.source` (`local` or `url`). Every prompt is a template in the packaged
+`prompts.json`; a Config-Location `prompts.json` overrides it, and `imc help --prompts` documents
+the placeholders.
 
 `imc config` is the authority for paths. The defaults used below are:
 
@@ -150,6 +180,14 @@ imc mods download laanp/laanp-RealLevels
 imc mods download "https://example.com/mods/SomeMod.EXMODZ"
 imc mods download Jimk_Teleporter --out D:\mods\downloads
 imc mods download Jimk_Teleporter laanp-RealLevels --json  # NDJSON: one record per mod + summary
+imc mods download "imc://download/Some_Mod"                  # the setup imc-handler link form
+
+# fetch one exact GitHub release asset (instead of the rolling file URL)
+imc mods download "SalJam_Workshop_Deployables@asset:123456789"
+imc mods download "SomeMod@release:IcarusExmodz"
+
+# a downloaded modpack/merged mod asks once (interactive): deploy it now? [y/N]
+# non-interactive runs only print: imc deploy "<archive>"
 
 # no names = list what is already downloaded (local only)
 imc mods download
@@ -187,19 +225,30 @@ success. A bare archive name is looked up in the downloads dir; a path or URL is
 ### Keep mods current
 
 ```powershell
-imc mods update                 # compare installed mods with the repos
+imc mods update                 # compare installed mods with the repos (header = repo id)
+imc mods update --names         # same, with the human mod name as the header
 imc mods update --simple        # only mods with an update/warning
 imc mods update --json          # full compare document
 imc mods update --json --simple # same document, filtered to updates/warnings
 imc mods update all             # re-download every mod with an update
+imc mods update all --names     # same, headers show the mod name
 imc mods update "*" --json      # same, machine-readable
 imc mods update Jimk_Teleporter # show old version, re-download, show new version
 imc mods update Jimk_Teleporter laanp-RealLevels --json  # NDJSON: one record per mod + summary
+
+# keep a mod on its current files: pin it (skipped by update / update all)
+imc mods pin SalJam_Workshop_Deployables
+imc mods pin --permanent SalJam_Workshop_Deployables  # also move+rename into downloads\_pinned
+imc mods pin --json                        # list the pin store (update-only vs permanent)
+imc mods download                          # local listing marks pinned rows
+imc mods update "SalJam_Workshop_Deployables@asset:123456789"  # one-shot override of the pin
+imc mods unpin SalJam_Workshop_Deployables  # restores files moved by a permanent pin
 ```
 
 `mods update all` re-downloads archives into the downloads store; it does **not** re-extract them.
 Follow it with `imc mods extract <updated names>` before repacking. `--simple` is only valid on the
-bare `mods update`; named and `all` forms keep their full report.
+bare `mods update`; `--names` works on bare update and on `all`/`"*"` (never on a named-only update).
+Pinned mods are skipped and reported under `updateAll.pinned` / `updateAll.pinnedMods`.
 
 ## 3. Convert a whole-file mod
 
@@ -298,7 +347,10 @@ Set-Content ".\.temp\edits\continue.0123456789ab" "raised the level cap"
 If `app_temp_dir` / `edits_dir` is overridden, use the path printed by `imc config`.
 
 In an interactive terminal `e` launches a configured AI harness, `s` re-shows a hidden prompt, and
-ESC/Ctrl+C cancels. The same pause is available for repacking (`imc <mod> --edit`).
+ESC/Ctrl+C cancels. The same pause is available for repacking (`imc <mod> --edit`). The prompt is
+the `convert.prompt` template (repack: `pack.prompt`) in the packaged `prompts.json`; a user
+`prompts.json` in a Config-Location overrides it. `imc help --prompts` prints every prompt key,
+purpose and placeholder, and the AI help prompt explains this edit handoff.
 
 ## 4. Pack, merge, deploy
 
@@ -394,14 +446,22 @@ imc deploy Alpha Beta                       # built paks for these mods
 imc deploy Alpha --target D:\Icarus\Content\Paks\Mods
 imc deploy Alpha --target D:\backup --target sftp://user@host/mods
 imc deploy Alpha --target s3:bucket/mods --compress   # Cyberduck CLI (duck) or 7z/zip bundle
-imc deploy Alpha --target D:\backup --json  # {ok, command:"deploy", targets[], mods[], deployed[], errors[]}
+imc deploy Alpha --target D:\backup --compress zip --withpath   # archive extracts at the game root
+imc deploy Alpha --target D:\backup --json  # {ok, command:"deploy", withPath, name, readme, week, targets[], mods[], deployed[], errors[]}
+imc deploy --compress 7z --withpath --name "Icarus server modpack - w<week>" --readme "<name>.md"
 ```
 
 `imc deploy` resolves an existing `.pak` per mod (typed path → repacked → extracted → downloads →
 online), pairs `<pak>.readme.md` when present, and copies/uploads it to every target. No target
 means the configured game mods folder. `--compress [7z|zip]` bundles the pak + readme; bare
-`--compress` prefers 7z. Exit codes: `0` all, `1` none/usage, `2` partial. Non-native URL schemes
-(`s3:`, `b2:`, `azure:`, `smb:`, …) need Cyberduck CLI — `imc setup duckcli` prints how to get it.
+`--compress` prefers 7z, and the default archive name drops `.pak` and a trailing `_P`
+(`IMC_Merged_Mod_P.pak` → `IMC_Merged_Mod.7z`). `--withpath` (compress only) nests the payload
+under `Icarus\Content\Paks\mods\` inside the archive. `--name <base>` renames the uploaded
+pak/archive; `--readme [<template>]` also uploads the readme as a separate file (bare =
+`<basename>.md`). Both accept `<week>` and `<version>`; `--readme` also accepts `<name>`,
+`<basename>` and `<ext>`. Target output and JSON redact `user:pass@`. Exit codes: `0` all,
+`1` none/usage, `2` partial. Non-native URL schemes (`s3:`, `b2:`, `azure:`, `smb:`, …) need
+Cyberduck CLI — `imc setup duckcli` prints how to get it.
 
 ## 5. When something goes wrong
 
@@ -429,7 +489,9 @@ means the configured game mods folder. `--compress [7z|zip]` bundles the pak + r
 
 `imc start mcp` is a Streamable HTTP MCP server on `http://127.0.0.1:7331/mcp` (config
 `mcp_http_host`/`mcp_http_port`); `imc start mcp-stdio` is the same server over stdio for clients
-that only speak that transport. Start it once (`imc start mcp`), register it, then ask the agent for
+that only speak that transport. For a network-visible server without editing the config, pass
+`imc start mcp --host 0.0.0.0 --port 8100` (`--port` takes `0-65535`; both flags are refused with
+`mcp-stdio`). Start it once (`imc start mcp`), register it, then ask the agent for
 the action:
 
 ```jsonc
@@ -469,3 +531,11 @@ The agent picks `imc_mods_list` -> `imc_mods_download` -> `imc_mods_extract` -> 
 calls `imc_run` with the equivalent argv. Results are the real CLI's JSON plus the exit code, so a
 failed pack is visible as `isError` instead of a successful-looking text blob. `--edit` is refused
 over MCP; run it in a terminal.
+
+## License and third-party notices
+
+`imc` is MIT-licensed. Third-party code and code ported or derived from a third-party source -
+including the Apache-2.0 **CrystalFerrai/IcarusModManager** `cfp` patch channel - are listed with
+their copyright notices and full license texts in
+[THIRD-PARTY-NOTICES.md](https://github.com/BananaAcid/icarus-mod-cli/blob/main/THIRD-PARTY-NOTICES.md).
+`LICENSE` and `THIRD-PARTY-NOTICES.md` ship with every release.
