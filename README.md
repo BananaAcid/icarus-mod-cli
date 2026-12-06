@@ -80,17 +80,20 @@ It creates merged mods compatible to [Jimk72/Icarus-Mod-Manager](https://github.
 - 🗹 `--edit` prompt update to include steam depot access info for deeper debugging
 - 🗹 Convert paks (data json) to EXMOD, with optional depot download for correct data diffing
 - 🗹 UAsset merging
-- ☐ UAsset re-baking - with UE engine check for games uasset (only relevant if Icarus changes UE Engine)
+- 🗹 UAsset re-baking - with UE engine check for games uasset (only relevant if Icarus changes UE Engine)
 - 🗹 --json for all commands (except setup commands)
 - 🗹 Example scripts for weekly updating and repacking
 - 🗹 Command documentation (detailed)
 - 🗹 NexusMods as registry (requires access token/login - at least free user login)
-- ☐ UE5SS support and UE5SS mods support
 - 🗹 Multiple deploy targets, local and remote (ftp/ssh/dav)
 - 🗹 MCP server for IMC (http stream, stdio)
-- ☐ Mod analysis using AI (AI debugging is available while merging with `--edit` and be with `imc help`)
-- ☐ Log analysis using AI
+- 🗹 Mod analysis using AI (AI debugging is available while merging with `--edit` and be with `imc help`)
+- 🗹 mod pinning (prevent update of a pinned mod)
 - ...
+
+**> 0.1.160** *WiP*
+- ☐ Log analysis using AI (dedicated prompt with `imc help`)
+- ☐ UE4SS / UE5SS support and UE*SS mods support
 
 **future options**
 - ☐ Maybe a TUI
@@ -110,10 +113,36 @@ IMC bundles third-party code (the `uasset-wasm` Rust backend, `rfc6902`, and the
 
 ## Usage example
 
-```bash
-$ imc TrueProgression_LevelCap313 laanp-RealLevels --deploy
+### Merge 2 mods and deploy the modpack to the game's/server's mod dir
+
+```ps1
+imc TrueProgression_LevelCap313 laanp-RealLevels --deploy
 ```
 *Note:* IMM would have problems merging, with IMC it just works (EXMOD + Laanp script).
+
+### repack and deploy
+*v0.1.152+*
+
+```ps1
+# update mods
+imc mods update all
+
+# create modpack from mod name and mod id, could use `--deploy` to not need `imc deploy`
+imc "modname1" repouser/mod2
+
+# deploy last repacked modpack to game (like repacking with `--deploy`)
+imc deploy
+
+# deploy latest repacked modpack as 7zip and readme to some folder AND server AND network share ("\\<pcname>\<share>" -> smb://<pcname>/<share>)
+imc deploy --compress 7z --withpath \
+  --name "Icarus server modpack - w<week>" --readme  \
+  --target "D:\icarus server mod paks" \
+  --target "ftps://<user>:<pass>@upload.example.com/web/" \
+  --target "smb://<user>:<pass>@networkstorage/projects/icarusmods/archive"
+```
+
+
+### Check updates
 
 ```powershell
 $amount = ((.\imc mods update --json) -join "" | ConvertFrom-Json).summary.updates
@@ -125,8 +154,12 @@ else {
 }
 ```
 
-```bash
-$ imc mods "teleport"
+### other ...
+
+```ps1
+imc mods "teleport"
+```
+```
 Searching plugins for: teleport
 Jimk Multi Teleport | by Jimk72 | v1.1 | week All | file: https://github.com/Jimk72/Icarus_Mods/raw/main/Jimk_MultiTeleport.EXMODZ | modinfo: https://raw.githubusercontent.com/Jimk72/Icarus_Mods/refs/heads/main/modinfo.json | repo: https://github.com/Jimk72/Icarus_Mods
 Teleporter | by Jimk72 | v3.0 | week All | file: https://github.com/Jimk72/Icarus_Mods/raw/main/Jimk_Teleporter.EXMODZ | modinfo: https://raw.githubusercontent.com/Jimk72/Icarus_Mods/refs/heads/main/modinfo.json | repo: https://github.com/Jimk72/Icarus_Mods
@@ -134,8 +167,10 @@ laanp-MapTeleport | by laanp | v1.0 | week w259 | file: https://github.com/laanp
 laanp-WaypointTeleport | by laanp | v1.0 | week w259 | file: https://github.com/laanp/Icarus_Mods_Separated/releases/download/v1_w259/laanp-WaypointTeleport_v1_w259_P.pak | modinfo: https://raw.githubusercontent.com/laanp/Icarus_Mods_Separated/refs/heads/main/modinfo.json | repo: https://github.com/laanp/Icarus_Mods_Separated
 ```
 
-```bash
-$ imc mods "teleport" --json
+```ps1
+imc mods "teleport" --json
+```
+```
 {"search": "teleport", "mods": [
 {"name":"Jimk Multi Teleport","author":"Jimk72","version":"1.1","week":"All","file":"https://github.com/Jimk72/Icarus_Mods/raw/main/Jimk_MultiTeleport.EXMODZ","modinfo":"https://raw.githubusercontent.com/Jimk72/Icarus_Mods/refs/heads/main/modinfo.json","repo":"https://github.com/Jimk72/Icarus_Mods"},
 {"name":"Teleporter","author":"Jimk72","version":"3.0","week":"All","file":"https://github.com/Jimk72/Icarus_Mods/raw/main/Jimk_Teleporter.EXMODZ","modinfo":"https://raw.githubusercontent.com/Jimk72/Icarus_Mods/refs/heads/main/modinfo.json","repo":"https://github.com/Jimk72/Icarus_Mods"},
@@ -146,6 +181,7 @@ $ imc mods "teleport" --json
 
 
 ## current (messy) help
+
 `imc --help`
 ```
  _                                                    _            _ _ 
