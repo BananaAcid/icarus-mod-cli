@@ -76,7 +76,7 @@ It creates merged mods compatible to [Jimk72/Icarus-Mod-Manager](https://github.
 - inbuild IMC update
 - uasset patching
 
-**> 0.1.100** *WiP*
+**0.1.160** *WiP*
 - 🗹 `--edit` prompt update to include steam depot access info for deeper debugging
 - 🗹 Convert paks (data json) to EXMOD, with optional depot download for correct data diffing
 - 🗹 UAsset merging
@@ -89,7 +89,7 @@ It creates merged mods compatible to [Jimk72/Icarus-Mod-Manager](https://github.
 - 🗹 MCP server for IMC (http stream, stdio)
 - 🗹 Mod analysis using AI (AI debugging is available while merging with `--edit` and be with `imc help`)
 - 🗹 mod pinning (prevent update of a pinned mod)
-- ...
+- 🗹 UE5 uasset patching (basics) / mod packing
 
 **> 0.1.160** *WiP*
 - ☐ Log analysis using AI (dedicated prompt with `imc help`)
