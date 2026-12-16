@@ -15,10 +15,13 @@ Companion documents:
 path-aware prompt, point the AI at this FAQ first, and pause so you can press `e` to launch a
 configured AI. Pass an optional question (`imc help "why does my pack crash?"`) and the AI answers
 it first; the prompt also resolves your `Icarus.log` path(s) for crash and mod-conflict diagnosis.
-(That is different from `imc --help`, the one-screen **CLI help**.) The prompt uses local copies of
+Without a question, its `=== START ===` block asks the AI to use its question tool for the
+analyze/fix vs create/release vs find-a-command vs debug-with-`--edit` choice and wait for the
+answer. (That is different from `imc --help`, the one-screen **CLI help**.) The prompt uses local copies of
 these documents when they exist and their GitHub URLs otherwise; it never inlines them. If no AI
-harness is installed, `imc help` prints OpenCode install/setup instructions — `imc` never installs
-anything itself. See [Asking an AI for help](#113-asking-an-ai-for-help).
+harness is installed, `imc help` prints OpenCode install/setup instructions; plain commands never
+install a harness, but `imc setup opencode now` explicitly installs a pinned internal OpenCode copy.
+See [Asking an AI for help](#113-asking-an-ai-for-help).
 
 `imc` below means the installed executable (`imc.exe` on Windows). From a source checkout (the
 `app/` directory) use `bun imc.ts` with the same arguments. Quote any argument that contains `&`
@@ -114,13 +117,37 @@ imc-handler -> 7-Zip -> uassetapi (report) -> pak tool -> game data -> specs -> 
 | `setup mods` | the mod metadata cache |
 | `setup migrate` | imports an existing Icarus Mod Manager install |
 | `setup mergeoptions` | IMM's "Merge Options" as ordinary EXMOD mods |
-| `setup opencode` | OpenCode install/setup instructions (information only; `setup all` runs it last: status when OpenCode or another AI harness is installed, full instructions otherwise) |
+| `setup opencode [now] [--force] [--latest]` | OpenCode info/instructions (information only: external CLI + local internal install each once with version, the one in use marked ` - in use.`; with either found the full block is hidden and only the short `Then set it up:` steps print (`/models`, `/connect`, `imc help` + `e`), else full install/setup instructions; `setup all` runs it last: status when OpenCode, another AI harness or a local internal install is present, full instructions otherwise). `now` installs a pinned internal copy into `config.opencode_dir` preconfigured for the free DeepSeek model, proves config discovery and runs a functional check from that local config (launched with `--standalone` + `OPENCODE_CONFIG_DIR`, never a global config); `--force` re-downloads it; `--latest` (only with `now`) installs the newest stable OpenCode release instead of the pin |
 | `setup duckcli` | Cyberduck CLI (`duck`) instructions for the extra `imc deploy` targets (information only; `setup all` runs it last: status when installed, full instructions otherwise) |
 | `setup imc-handler` | registers `imc://` links to `imc mods download` for the current user; `--unregister` / `--dry-run` |
 
 `setup all` ends by printing the only target it did **not** trigger: the unselected pak tool
 (`unrealpak`, or `repak` when `pak_tool="unrealpak"`). `duckcli` and `opencode` run informationally
-at the end (a short status when installed, the full instructions otherwise).
+at the end (a short status when installed or another harness exists, the full instructions
+otherwise); `setup all` never runs `setup opencode now`.
+
+`imc setup opencode now` downloads the pinned OpenCode `v2.5.1` release for your OS/arch, unpacks
+it into `config.opencode_dir` (`<opencode_dir>\opencode.exe` on Windows, `<opencode_dir>/opencode`
+elsewhere; default `<app_temp_dir>\opencode`), writes `<opencode_dir>\config\opencode.jsonc` with
+model `opencode/deepseek-v4.1-flash-free`, update checks disabled and read-deny permissions for
+`.env*`/`*.key`, verifies `-v`, proves config discovery (`debug config --standalone` lists the
+internal config document with that model), then runs a headless functional check
+(`run --standalone <prompt>`, no `--model`) with stdin ignored. An existing usable binary is
+reused; `--force` re-downloads it. `imc setup opencode now --latest` ignores the pin and resolves
+the newest stable release from GitHub instead (reusing the installed binary only when its version
+matches that release). `imc` launches the internal binary with `--standalone` (forced unless the
+template already has `--standalone` or `--server`) and
+`OPENCODE_CONFIG_DIR=<opencode_dir>\config`, so the local preconfiguration applies automatically to
+a private server instead of the shared background service - global config is never needed or
+modified.
+
+`imc setup opencode` (without `now`) is the info view: it lists each OpenCode install found - the
+external CLI and/or the local internal install in `config.opencode_dir`, each once with its `-v`
+version - and marks the one `imc` uses with ` - in use.` (the internal copy wins). When either
+install exists it hides the full install block and prints just the `Then set it up:` steps (choose
+a free model with `/models`, select your own provider with `/connect`, use it with IMC via
+`imc help` and `e`); when none exists it prints the full instructions including `to install now
+locally, use imc setup opencode now`.
 
 Exit code `0` means every step is usable; `3` means setup failed. Each step is also callable on
 its own. A plain `imc setup data` leaves real tables on disk: a fingerprint-current full dump is
@@ -144,12 +171,14 @@ The important settings:
 | `icarus_content_path` | the game's `Icarus\Content` folder |
 | `icarus_content_mod_path` | where mods are deployed; a relative value is under `icarus_content_path` (default `Paks\mods`) |
 | `app_temp_dir` | working root for downloads, extracted mods, game data and build output |
+| `opencode_dir` | install root for the internal OpenCode instance (`setup opencode now`; relative = under `app_temp_dir`, absolute as-is; default `.\\opencode`) |
 | `downloads_dir` | where downloaded archives are stored |
 | `extracted_dir` | where unpacked mods are stored |
 | `converted_dir` | where `imc convert` writes its mod folders |
 | `packed_dir` | where `imc pack` writes its containers |
 | `pak_output_dir` | where repacked/build `.pak` files are written |
 | `mod_id_owner` | default owner for the generated EXMOD/`mod.info` `id` (`<owner>/<name>`); null = fall back to env `IMC_MOD_ID_OWNER`, then the OS user. `--id` overrides it per run |
+| `ai_agents` | configured AI harnesses for `--edit` `e` and `imc help`, ordered `{ name?, detect?, cmd }` entries; see [7.7](#77-pausing-before-the-merge---edit) |
 | `unrealpak_path` | UnrealPak executable, if you use it |
 | `sevenzip_path` | 7-Zip executable, if you use it |
 | `pak_tool` | `"repak"` (default) or `"unrealpak"`: the pak backend tried first; the other stays as fallback |
@@ -706,14 +735,38 @@ cancels. `config.ai_agents` lists the configured harnesses. The prompt text is t
 template in the packaged `prompts.json` (a Config-Location `prompts.json` overrides it); `imc help
 --prompts` prints the whole catalog with each prompt's purpose and placeholders.
 
-Each `ai_agents` entry is `{ name?, cmd }`. `cmd` is a command template with `{prompt}` (the full
-multi-line prompt, passed as ONE argument — no shell) and `{prompt_file}`; a template without a
+Each `ai_agents` entry is `{ name?, detect?, cmd }`. `cmd` is a command template with `{prompt}` (the full
+multi-line prompt, passed as ONE argument - no shell) and `{prompt_file}`; a template without a
 placeholder gets the prompt appended last. A string array (or a standalone `&&`) chains commands in
 order and stops at the first failure, which is how a harness that only takes a prompt headlessly is
 still started interactively: `"cmd": ["kimi -p {prompt}", "kimi --continue"]` seeds the Kimi session,
-then attaches its TUI to that session. The seeded list is opencode, baio, claude, codex, agy, aider,
-goose, pi, freehand, gemini, hermes, openclaw, mini-swe-agent and kimi — every one launches
-interactively with the prompt pre-loaded (FreeHand itself only runs on POSIX/WSL).
+then attaches its TUI to that session.
+
+`detect` decides whether the agent is installed: `true` = always passes (no check), `false` =
+ignored/never detected, a command template string = run through the shell (exit `0` = installed;
+cmd/PowerShell/bash-compatible quoting), and absent/`null` = default `<first cmd token> -v`. An
+empty or invalid `detect` warns and falls back to the default. The seeded list is `OpenCode`,
+`OpenCode mini`, `Baio`, `Claude`, `Codex`, `Agy`, `Aider`, `Goose`, `Pi`, `Freehand`, `Gemini`,
+`Hermes`, `OpenClaw`, `Mini SWE Agent` and `Kimi` - every one launches interactively with the prompt
+pre-loaded (FreeHand itself only runs on POSIX/WSL); `Mini SWE Agent` detects with `mini --help`.
+
+The two OpenCode entries use the `<fix:opencode>` placeholder in `cmd`: it is replaced with the
+resolved OpenCode CLI path and their `detect` is forced `true`. Resolution first checks the internal
+instance installed by `imc setup opencode now` in `config.opencode_dir` (`opencode.exe` on Windows,
+`opencode` elsewhere; existence only), then the Windows desktop bundle
+`%LOCALAPPDATA%\Programs\ai.opencode.desktop\resources\opencode-cli.exe`, then `opencode-cli` on
+PATH, then legacy `opencode` on PATH / `~/.bun/bin/opencode(.exe)` (verified by running `<path> -v`
+through the shell: exit `0` + semver). Launching the internal binary forces `--standalone` (unless the template already has
+`--standalone` or `--server`) and injects `OPENCODE_CONFIG_DIR=<opencode_dir>\config`, so its local
+model/permissions apply to a private server instead of the shared background service. If the
+desktop app folder exists but its CLI binary is missing, a warning is printed once and OpenCode
+stays unresolved (`detect: false`) - the desktop GUI shim `opencode` is never probed or launched.
+With no resolved CLI, those entries stay `detect: false`. Non-Windows platforms use the internal
+instance and the PATH candidates.
+
+To prepend one agent for a single run, set `IMC_AIAGENT_CMD` to a JSON object with the same shape:
+`'{"name":"MyAgent","detect":"myagent --version","cmd":"myagent --prompt {prompt}"}'`. Invalid JSON
+or a non-object is warned and ignored.
 
 ### 7.8 Copy or upload an already-built pak (`imc deploy`)
 
@@ -1127,11 +1180,27 @@ console. The same forms work manually. `imc://docs/*` is reserved for the MCP re
 downloads. Registration is reversible with `imc setup imc-handler --unregister`; `--dry-run` shows
 the exact registry key / `.desktop` file first.
 
+The same handler also takes **one http(s) URL**, which is how a download site's "IMC" button links
+straight to a file: `imc://https://host/file.zip`, or the form the browser rewrites it to
+(`imc://https//host/file.zip` - the `https` becomes the authority and the port is dropped). Both
+download the file exactly like `imc mods download "https://host/file.zip"`. Only `http`/`https` are
+accepted; `file:`, `javascript:` and other schemes are refused with a grammar error, while **both
+accepted schemes really download** (an `http://` link works too, and a redirect may switch between
+`http` and `https`). Because the launched window would otherwise close instantly, an `imc://` run ends
+with `Press any key to close this window...` (skipped in `--json` mode and when stdin/stdout are not a
+real console, so scripts never block).
+
 If a downloaded file looks like a **modpack / merged mod** (its name contains `modpack` or
 `merged_mod`, or the archive carries `Icarus/Content/Paks/mods/*Merged_Mod_P.pak`), an interactive
 terminal asks `Deploy it now? [y/N]` — default **No**. Non-TTY runs never prompt; they print the
 exact `imc deploy "<archive>"` line. Saying yes runs deploy to the configured game mods dir; a
-failed confirmed deploy exits `3`.
+failed confirmed deploy exits `3`. A ready-made merged pack needs no merge - the deploy offer
+unpacks and copies its `.pak` as-is.
+
+When the archive **name** declares a compatibility week (`Icarus server modpack - w262.7z`,
+`Name_w260_P.pak`), the notice also prints `compat week: w<n>` and, if that is not the current game
+build, `caution: built for w<n>, the current content week is w<m> - it may not load in this game
+build`. This is a warning only: nothing is blocked and nothing is merged.
 
 Out of the box, `imc` combines a built-in community source list with the local registry.
 `imc repos` shows exactly what is active; `imc repos --fresh` refetches the list. Each row reads
@@ -1439,13 +1508,18 @@ for and the placeholders it expects.
 
 The prompt tells the AI to run `imc --help` for the command surface and `imc config --json` for
 the effective settings, to read this FAQ first (and the repository wiki for binding contracts), and
-to inspect before changing anything. It shows **local document paths when they exist, GitHub URLs
-otherwise**; it never pastes the document bodies.
+to inspect before changing anything. Its `=== START ===` block tells the AI to use its question
+tool (not plain text) for the a/b/c/d next-step choice and wait for the answer. It shows **local
+document paths when they exist, GitHub URLs otherwise**; it never pastes the document bodies.
 
 If no AI harness is detected, a TTY shows the OpenCode instructions and a menu: `1` opens the
 OpenCode docs/install page, `2` repeats the instructions, `3` exits. The same text is available
-any time with `imc setup opencode`. `imc` **never installs** OpenCode or any other harness; it
-only shows you the commands.
+any time with `imc setup opencode`. Default commands and `imc help` never install a harness (they
+only show the commands); the explicit `imc setup opencode now` installs the pinned internal
+OpenCode copy and verifies it with a headless model check. OpenCode detection uses the resolved CLI
+described in [7.7](#77-pausing-before-the-merge---edit) (internal instance, desktop bundle,
+`opencode-cli`, or legacy `opencode` verified with semver); a configured agent is installed when
+its `detect` command exits `0` (default `<first cmd token> -v`) or `detect: true`.
 
 If your AI client speaks MCP, `imc start mcp` exposes the whole CLI as MCP tools over Streamable
 HTTP on `http://127.0.0.1:7331/mcp` (config `mcp_http_host`/`mcp_http_port`); `--host <ip>` /

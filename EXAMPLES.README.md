@@ -59,7 +59,10 @@ imc setup repos                 # update the repo source snapshots
 imc setup mods                  # reset the modinfo cache and refetch every repo's modinfo
 imc setup migrate               # copy IMM's Extracted_Mods/TempDownload into the local dirs
 imc setup mergeoptions          # build IMM Merge Options as ordinary EXMOD mods
-imc setup opencode              # print OpenCode install/setup instructions (never installs)
+imc setup opencode              # print OpenCode availability/versions + local install state + instructions (never installs)
+imc setup opencode now          # install the pinned internal OpenCode copy into opencode_dir + functional check
+imc setup opencode now --latest # install the newest stable OpenCode release instead of the pin
+imc setup opencode now --force  # remove and re-download the internal OpenCode copy
 imc setup duckcli               # print Cyberduck CLI (duck) instructions (never installs)
                                 # both also print a short status when installed; direct calls always show the instructions
 ```
@@ -137,7 +140,9 @@ imc help --no-wait         # write prompt.<id> + prompt_data.json.<id>, then exi
 imc help --json            # one session document; implies --no-wait
 imc help --prompts         # prompt catalog: each prompt's purpose, placeholders, text + override files
 imc help --prompts --json  # the same catalog as one machine-readable document
-imc setup opencode         # print OpenCode install/setup instructions (imc never installs it)
+imc setup opencode         # print OpenCode availability/versions + local install state + instructions (never installs)
+imc setup opencode now     # install a pinned internal OpenCode copy preconfigured for DeepSeek
+imc setup opencode now --latest  # install the latest stable release instead of the pin
 
 # Debug/edit a mod with the same AI: the help prompt hands off to the repack pause.
 imc MyMod --edit           # press e to launch the agent; edit the extracted folder + .EXMOD
@@ -154,7 +159,33 @@ document under `docs.*.source` (`local` or `url`). Every prompt is a template in
 `prompts.json`; a Config-Location `prompts.json` overrides it, and `imc help --prompts` documents
 the placeholders. The prompt always adds the resolved `Icarus.log` paths (client/server install
 and the UE per-user default, plus the newest backups) so the AI can diagnose a crash or two mods
-fighting over the same rows; `.logs` in the JSON document lists them.
+fighting over the same rows; `.logs` in the JSON document lists them. Its `=== START ===` block
+asks the AI to use its question tool (not plain text) for the a/b/c/d next-step choice and wait
+for the answer; a supplied question is answered first.
+
+`imc setup opencode` reports every OpenCode install found: the external CLI and the local internal
+copy in `config.opencode_dir`, each with path and `-v` version when known (`OpenCode is installed
+at <path> ...`; desktop bundle `opencode-cli.exe`, `opencode-cli` on PATH, or legacy `opencode`
+verified with `-v` + semver - a desktop app without its CLI warns instead of probing the GUI
+shim). Each install is listed once and the one `imc` uses (internal first) is marked ` - in use.`.
+With either install present the full `OpenCode (free AI harness):` block is hidden and only the
+short `Then set it up:` steps are printed (`/models`, `/connect`, `imc help` + `e`); with neither
+it prints the full instructions including `to install now locally, use imc setup opencode now`.
+`imc setup opencode now` downloads the pinned v2.5.1 release for the current OS/arch, installs it
+as `<opencode_dir>\opencode.exe` (or `<opencode_dir>/opencode`) with `config\opencode.jsonc`
+preconfigured for `opencode/deepseek-v4.1-flash-free`, verifies `-v`, proves config discovery
+(`debug config --standalone` lists the internal config document with that model), then runs a
+headless functional check (`run --standalone <prompt>`, no `--model`) with stdin ignored; `--latest`
+ignores the pin and resolves the newest stable release from GitHub instead. Launching the internal
+binary forces `--standalone` (unless the template already has `--standalone` or `--server`) and sets
+`OPENCODE_CONFIG_DIR` to its config folder, so the local config applies to a private server instead
+of the shared background service (never a global config). To try a custom harness without editing config, prepend
+one with `IMC_AIAGENT_CMD` (same `{name, detect, cmd}` entry shape; `detect` `true`/`false`/command):
+
+```powershell
+$env:IMC_AIAGENT_CMD = '{"name":"MyAgent","detect":"myagent --version","cmd":"myagent --prompt {prompt}"}'
+imc help --json
+```
 
 `imc config` is the authority for paths. The defaults used below are:
 
@@ -168,6 +199,7 @@ fighting over the same rows; `.logs` in the JSON document lists them.
 | converted mods | `<app_temp_dir>\converted\<modname>` |
 | packed containers | `<app_temp_dir>\packed` |
 | repacked paks | `<app_temp_dir>\repacked` |
+| internal OpenCode | `<app_temp_dir>\opencode` (`config.opencode_dir`) |
 | game mods dir | `<icarus_content_path>\Paks\mods` |
 
 A relative value is resolved against the directory named in the table: temp sub-folders against
@@ -218,6 +250,7 @@ imc mods download "https://example.com/mods/SomeMod.EXMODZ"
 imc mods download Jimk_Teleporter --out D:\mods\downloads
 imc mods download Jimk_Teleporter laanp-RealLevels --json  # NDJSON: one record per mod + summary
 imc mods download "imc://download/Some_Mod"                  # the setup imc-handler link form
+imc mods download "imc://https//host/modpack.zip"            # a page's IMC button (browser form)
 
 # fetch one exact GitHub release asset (instead of the rolling file URL)
 imc mods download "SalJam_Workshop_Deployables@asset:123456789"
@@ -230,6 +263,9 @@ imc mods update "SomeMod@^2.2"
 
 # a downloaded modpack/merged mod asks once (interactive): deploy it now? [y/N]
 # non-interactive runs only print: imc deploy "<archive>"
+# a ready-made merged pack (IMC_Merged_Mod_P.pak inside) needs no merge
+# a name like "Icarus server modpack - w262.7z" reports its compat week (and
+# cautions when it differs from the current game build)
 
 # no names = list what is already downloaded (local only)
 imc mods download

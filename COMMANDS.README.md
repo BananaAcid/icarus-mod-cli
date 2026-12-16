@@ -28,7 +28,12 @@ signed values are redacted in output.
 - A failed `--json` run still leaves a parseable `{"ok": false, "error": "…"}` on stdout (unless a
   streamed document already started; trust the exit code then).
 - On an interactive TTY a throttled activity line is written to **stderr** only. Disable it with
-  `--no-progress` or `IMC_NO_PROGRESS=1`. It never affects JSON or redirected output.
+  `--no-progress` or `IMC_NO_PROGRESS=1`. It never affects JSON or redirected output. Streaming
+  downloads reuse it for live byte counts (`Downloading "<name>" ... 12.3 MB / 1400.0 MB (1%)`),
+  because the per-name report lines are buffered until each download finishes. The `setup` installers
+  (`setup opencode now`, `setup 7zip`, `setup repak`, `setup unrealpak`) share the same helper and
+  print the same live line (`Downloading OpenCode <ver> ...`, `7-Zip <ver>`, `7-Zip 7zr.exe`,
+  `repak <ver>`, `UnrealPak`).
 
 Exit codes: `0` success, `1` total failure/usage error, `2` partial batch, `3` setup/pack failure.
 
@@ -67,14 +72,19 @@ directory = your current directory); any other key continues, ESC/Ctrl+C cancels
   `--json` success `0`; validation errors `1`.
 - **No AI harness**: a TTY prints the OpenCode install/setup instructions and a menu (`1` opens
   the docs/install page, `2` repeats the instructions, `3` exits); a non-TTY prints them once and
-  still uses the signal files. `imc` **never installs** OpenCode or any other harness.
+  still uses the signal files. `imc` never installs a harness on its own (only the explicit
+  `imc setup opencode now` command does). Harness detection and OpenCode CLI resolution are
+  described under [AI agents and OpenCode](#ai-agents-and-opencode).
 - **Docs are referenced, never inlined**: local absolute paths when the READMEs/wiki exist next to
   the app, otherwise their GitHub URLs. The prompt tells the AI to read the FAQ first, the wiki for
   binding contracts, and to get the command surface from `imc --help`.
 - **Prompts are data**: every prompt (pack `--edit`, convert `--edit`, help) is a template in the
   packaged `prompts.json`; a user `prompts.json` in a Config-Location is deep-merged over it. The
   root `info` map documents each prompt's purpose and placeholders, and `--prompts` prints it.
-  `prompt.<id>` is the only place the rendered prompt text lives.
+  `prompt.<id>` is the only place the rendered prompt text lives. The prompt's `=== START ===`
+  block tells the AI to use its question tool (not plain text) for the a/b/c/d next-step choice
+  (analyze/fix, create/release, find the right command, debug with `--edit`) and wait for the
+  answer; a supplied question is answered first.
 - **Crash / mod-incompatibility diagnosis**: the prompt always carries the resolved `Icarus.log`
   locations for the configured install (game client and/or dedicated server, from the configured
   content root plus each client/server Steam appmanifest), the UE per-user default
@@ -187,6 +197,47 @@ prompt with its purpose and placeholders; the help prompt's DEBUGGING section ex
 (`imc <mod> --edit` → `e` → edit → continue → `imc <mod> --out <dir> --json` verifies before deploy).
 The convert prompt runs after the output exists and carries the output folder, the
 `convert-report.md` path and the per-target table.
+
+### AI agents and OpenCode
+
+`config.ai_agents` drives the `e` launch in `--edit` and `imc help`: an ordered list of
+`{ name?, detect?, cmd }` entries.
+
+- **`cmd`** is a command template with `{prompt}` (the full multi-line prompt, passed as ONE argv
+  element - no shell) and `{prompt_file}`; a template without a placeholder gets the prompt appended
+  last. A string array (or a standalone `&&`) chains commands in order and stops at the first
+  failure - `["kimi -p {prompt}", "kimi --continue"]` seeds the Kimi session headlessly, then
+  attaches its TUI. Quote a token that must keep a space inside its template.
+- **`detect`** decides whether the agent is installed: `true` = always passes (no check),
+  `false` = ignored/never detected, a command template string = run through the shell (exit `0` =
+  installed), absent/`null` = default `<first cmd token> -v`. An empty or invalid `detect` warns
+  and falls back to the default. Detect commands use shell-compatible quoting (cmd, PowerShell and
+  bash) because they run through a shell, unlike launches. `Mini SWE Agent` ships with
+  `"detect": "mini --help"`.
+- **`<fix:opencode>`**: a standalone token in `cmd` (or `detect`) is replaced with the resolved
+  OpenCode CLI path and the entry's `detect` is forced `true`. Resolution order: the internal
+  instance installed by `imc setup opencode now` in `config.opencode_dir` (`opencode.exe` on
+  Windows, `opencode` elsewhere; existence only, never spawned), then the Windows desktop bundle
+  `%LOCALAPPDATA%\Programs\ai.opencode.desktop\resources\opencode-cli.exe` (existence only, never
+  spawned), then `opencode-cli` on PATH, then legacy `opencode` on PATH and
+  `~/.bun/bin/opencode(.exe)` verified by running `<path> -v` through the shell (exit `0` + semver).
+  If the desktop app folder exists but its CLI binary is missing, a warning is printed once and
+  OpenCode stays unresolved - the desktop GUI shim `opencode` is never probed or launched. With no
+  resolved CLI, `<fix:opencode>` entries get `detect: false`. Non-Windows platforms use the
+  internal instance and the PATH candidates. Launching the internal binary also forces
+  `--standalone` (unless the template already has `--standalone` or `--server`) and injects
+  `OPENCODE_CONFIG_DIR=<opencode_dir>/config`, so its local preconfigured model/permissions apply
+  to a private server instead of OpenCode's shared background service; global config is never
+  needed or modified.
+- **`IMC_AIAGENT_CMD`**: set it to one JSON object
+  `'{"name":"","detect":"","cmd":[""]}'` (same entry shape) to prepend an agent for that run;
+  invalid JSON or a non-object is warned and ignored.
+- **Seeded list** (bundled `package.json`, in priority order): `OpenCode`, `OpenCode mini`
+  (`<fix:opencode>` entries), `Baio`, `Claude`, `Codex`, `Agy`, `Aider`, `Goose`, `Pi`, `Freehand`,
+  `Gemini`, `Hermes`, `OpenClaw`, `Mini SWE Agent` (`mini -y -t {prompt}`) and `Kimi` (2-command
+  chain). Non-OpenCode entries default to `<exe> -v` detection.
+
+`setup all` includes the `opencode` report; see the `setup` section.
 
 ### Merged identity and `type`
 
@@ -526,14 +577,20 @@ imc setup <target> [--force] [--json]
 imc setup repak [--check] [--force] [--json]
 imc setup imc-handler [--unregister] [--dry-run] [--json]
 imc setup uassetapi [--json]
+imc setup opencode [now] [--force] [--latest] [--json]
 ```
 
 Each step is standalone; `setup all` runs them in dependency order: imc-handler → 7zip → uassetapi
 (informational) → pak tool → data → specs → `registry.json` → repos → mods → migrate → mergeoptions,
-then ends with the two informational helpers `duckcli` and `opencode`. Direct `setup duckcli` /
-`setup opencode` always print the full instructions, even when the tool is installed. Inside
-`setup all`, an installed `duck` or OpenCode (or another configured AI harness) prints a short
-status instead, and only a missing one prints the instructions. `setup all` ends by naming the only
+then ends with the two informational helpers `duckcli` and `opencode`. Direct `setup duckcli` always
+prints the full instructions, even when the tool is installed; direct `setup opencode` always prints
+the availability/local-install status block and then the instructions (even when installed).
+`setup opencode now` is the explicit installer for the internal OpenCode instance (never run by
+`setup all`); `--latest` (only with `now`) ignores the pin and installs the newest stable release.
+Inside `setup all`, a detected `duck`/OpenCode harness (or another configured AI harness, or a local
+internal OpenCode install) prints a short status instead, and only a missing one prints the
+instructions. `setup all` ends by
+naming the only
 target it did **not** trigger: the unselected pak tool (`unrealpak`, or `repak` when
 `pak_tool="unrealpak"`). `uassetapi` is informational: the backend is a build property, not an
 installation, so a build without the bundle still leaves `setup all` successful (the step names the
@@ -597,11 +654,66 @@ scheme). `--unregister` removes only imc's own key/file, `--dry-run` prints the 
 changing anything, and `setup all` includes the step on supported systems. `imc://docs/*` stays the
 MCP resource namespace and is never downloaded.
 
-`setup opencode` is **information only**: it prints whether OpenCode is detected (or which other
-configured AI harness is available), the npm/bun install commands, the docs URL, free-model guidance
-and the `/connect` + `/models` setup steps. It never runs an installer, never edits config and always
-exits `0`. `setup all` runs it last: a short status is printed when OpenCode or another harness is
-present, and the full instructions otherwise.
+Besides a mod name, the handler also accepts **one http(s) URL operand**, so a download page can link
+straight to a file: `imc://https://host/file.zip` as provided, or the form a browser serializes it to
+(`imc://https//host/file.zip` - host `https`, empty port dropped). It is then downloaded exactly like
+`imc mods download "https://host/file.zip"` (no repo resolution), and a file whose name contains
+`modpack` still gets the post-download `Deploy it now? [y/N]` offer. Only `http`/`https` are accepted
+and both are downloaded (each redirect hop picks its own transport, so an `http` link that upgrades to
+`https` still works); `file:`, `javascript:` and every other scheme stay grammar errors. When the run
+was started from an `imc://` operand, the console is held open with
+`Press any key to close this window...` so the download output stays readable (never in `--json` or a
+piped run).
+
+`setup opencode` is **information only** by default. It prints a status block naming each
+OpenCode install found - the external CLI (desktop bundle / `opencode-cli` / legacy `opencode`,
+with version when `-v` reports one: `OpenCode is installed at <path> (version <x>).`) and the local
+internal copy in `config.opencode_dir` (`Local internal OpenCode is installed at <exe>
+(version <x>).` or `Local internal OpenCode is not installed (expected at <exe>).`). Each install
+is listed once; the one `imc` uses (the internal copy wins over an external CLI) carries
+` - in use.`. When neither install exists it prints `OpenCode is not installed.` (or the other
+configured AI harnesses that are available), followed by the full `OpenCode (free AI harness):`
+instructions: the exact line `to install now locally, use imc setup opencode now`, the `managed`
+pinned-install and `latest` hints (`imc setup opencode now --latest`), the npm/bun install
+commands, the docs URL, free-model guidance and the `Then set it up:` steps (1. choose a free
+model with `/models`, 2. select your own provider with `/connect`, 3. use it with IMC via
+`imc help` and `e`). When either install is found that block is hidden and only the status block
+plus those `Then set it up:` steps are printed. It never runs an installer, never edits config
+and always exits `0`. External OpenCode detection is the resolved CLI path - Windows desktop CLI,
+`opencode-cli` on PATH, or legacy `opencode` verified with `-v` + semver (see [AI agents and
+OpenCode](#ai-agents-and-opencode)); the desktop GUI shim is never probed. External resolution
+skips the internal rung so an internal install never hides a working external CLI. Versions come
+from the binary's `-v` output (unknown when it does not run/report). `setup all` runs it last: a
+short status (both installs when present, ` - in use.` on the one `imc` uses) is printed when
+OpenCode, another harness or a local internal install is present, and the full instructions
+otherwise.
+
+`setup opencode now` **installs** the internal OpenCode instance into `config.opencode_dir`
+(default `<app_temp_dir>\opencode`; relative values under `app_temp_dir`, absolute as-is). It
+downloads the pinned OpenCode `v2.5.1` release asset for the current OS/arch from GitHub
+(`opencode-windows-x64.zip` / `opencode-windows-arm64.zip` / `opencode-linux-x64.tar.gz` /
+`opencode-linux-arm64.tar.gz` / `opencode-darwin-x64.zip` / `opencode-darwin-arm64.zip`; 32-bit and
+`linux-arm` are unsupported and fail with exit `3`), unpacks it to `<opencode_dir>/opencode.exe`
+(Windows) or `<opencode_dir>/opencode`, and writes `<opencode_dir>/config/opencode.jsonc` with
+`"model": "opencode/deepseek-v4.1-flash-free"`, `"update": "disable"`, and read-deny permissions
+for `.env*` and `*.key`. It verifies `-v`, proves config discovery
+(`debug config --standalone` must list the internal config document with model
+`opencode/deepseek-v4.1-flash-free` under `OPENCODE_CONFIG_DIR`), then runs a headless functional
+check (`run --standalone "answer in short, if you are ready for prompt input"`, no `--model`
+override) with `OPENCODE_CONFIG_DIR` pointing at the internal config folder and stdin ignored; a
+config-discovery mismatch fails without running the functional check. The internal binary is
+launched with `--standalone` too (forced unless the template already has `--standalone` or
+`--server`), so the local config never depends on a global OpenCode config. An existing usable binary is reused (and reconfigured/checked); an unusable one is
+re-downloaded; `--force` removes and re-downloads it. `--latest` ignores the pin: it resolves the
+newest stable OpenCode release from GitHub (`/repos/anomalyco/opencode/releases/latest`) using the
+same OS/arch asset map. With `--latest`, an existing internal binary is reused only when its `-v`
+version matches the latest tag (otherwise it is updated); a lookup failure exits `3` without
+downloading. `--force --latest` re-downloads the latest release. Exit `0` on success, `3` when
+lookup, download, unpack, config, config-discovery check, version verification or the functional
+check fails. `--json` uses
+the same `{ok, target, steps, warnings}` setup document. `now` is accepted only by `setup opencode`;
+`--latest` only with `setup opencode now`; other operands and `--force`/`--latest` without `now`
+are refused (exit `1`).
 
 `setup duckcli` is **information only** too: it reports whether Cyberduck CLI (`duck`) is on
 `PATH` and prints install instructions for Windows/macOS/Linux. `duck` is optional - `imc deploy`
@@ -611,10 +723,11 @@ instructions otherwise.
 
 | flag | values | meaning |
 | --- | --- | --- |
-| `--force` | — | `setup data`/`all`: ALWAYS re-extract the complete game data (direct mode bypassed; the cache folder is purged first, so the result is exactly what `data.pak` ships); with `setup data --week/--depot` it replaces an existing same-week depot table cache; `setup repak`: remove and re-download the pinned binary. Every other `setup` target has no `--force` switch and rejects it (exit `1`) |
+| `--force` | — | `setup data`/`all`: ALWAYS re-extract the complete game data (direct mode bypassed; the cache folder is purged first, so the result is exactly what `data.pak` ships); with `setup data --week/--depot` it replaces an existing same-week depot table cache; `setup repak`: remove and re-download the pinned binary; `setup opencode now`: remove and re-download the internal OpenCode binary. Every other `setup` target has no `--force` switch and rejects it (exit `1`), including `setup opencode` without `now` |
 | `--week` | integer | `setup data` only: unpack the stored `depot_w<n>[-k]` depot's tables for release week n into `game_data_dir` (mutually exclusive with `--depot`; a miss is an error) |
 | `--depot` | num or dir | `setup data` only: same target rules as `convert --depot <num\|dir>` (a listing number or a folder); unpack that depot's tables into `game_data_dir` |
 | `--check` | — | `setup repak` only: report the installed version against the pin (exit `0` match, `3` missing/mismatch); changes nothing and cannot be combined with `--force` |
+| `--latest` | — | `setup opencode now` only: ignore the pinned release and download/install the latest stable OpenCode release from GitHub; reuses an existing binary only when its version matches the latest tag; refused on every other target or without `now` (exit `1`) |
 | `--unregister` | — | `setup imc-handler` only: remove the per-user `imc://` registration |
 | `--dry-run` | — | `setup imc-handler` only: print the plan, change nothing |
 
@@ -939,25 +1052,40 @@ downloaded (local only, no network).
   authorizes one `download_link` call with the pair (works on a free account, no API key). The pair
   is never stored or echoed; collections are rejected. Quote the link in the shell.
 - **`imc://` links**: with `setup imc-handler` installed, clicking `imc://download/<mod>` (or the
-  short `imc://<mod>`) runs this command. The same forms work manually. `imc://docs/*` is reserved
-  for the MCP resources and never downloads; nested schemes, flags, path separators and query junk
-  are rejected.
+  short `imc://<mod>`) runs this command. The same forms work manually. Besides a mod name the operand
+  may be one http(s) URL - `imc://https://host/file.zip`, or the browser's
+  `imc://https//host/file.zip` - which downloads exactly like a plain `"https://host/file.zip"`
+  argument. `imc://docs/*` is reserved for the MCP resources and never downloads; other schemes
+  (`file:`, `javascript:`, `ftp:`), flags, path separators and query junk (mod names) are rejected.
+  When an `imc://` operand was passed, the console stays open after the run
+  (`Press any key to close this window...`), except in `--json` mode or a non-TTY run.
 - **Merged packs**: after a successful download whose filename contains `modpack`/`merged_mod`, or
   whose archive contains `Icarus/Content/Paks/mods/*Merged_Mod_P.pak`, an interactive terminal is
   asked `Deploy it now? [y/N]` (default **No**). Non-TTY runs never prompt - they print the exact
-  `imc deploy "<archive>"` hint. A confirmed deploy failure exits `3`.
+  `imc deploy "<archive>"` hint. A confirmed deploy failure exits `3`. A ready-made merged pack (the
+  archive already holds `IMC_Merged_Mod_P.pak`) needs no merge: the offer unpacks and deploys it
+  as-is.
+- **Compatibility week**: when the downloaded archive **name** carries a `w<n>` token
+  (`Icarus server modpack - w262.7z`, `Name_w260_P.pak`, `Name(w249).zip`; `.7z`/`.zip`/`.pak` only),
+  the week is reported as `week/compat <n>`, the deploy notice adds `compat week: w<n>` (with
+  `(current)` when it matches the game build) and a mismatch adds a
+  `caution: built for w<n>, the current content week is w<m>` line. It is informational - the name,
+  the version and the deploy offer are unchanged.
 - **Direct URLs**: an `http(s)` archive URL whose path ends in `.pak`/`.exmodz`/`.zip`/`.exmod` is
   the file. A path without an extension is accepted when a sibling `modinfo.json` names the mod
   **or** the response advertises the archive name in `Content-Disposition` - which is what a
   browser-copied Nexus/CDN download link does. Always quote the URL so the shell does not split on
   `&`; signed values (`key`, `expires`, `user_id`, `h`, `signature`, `x-amz-*`) are redacted in
-  every printed line and JSON record.
+  every printed line and JSON record. Both `http://` and `https://` URLs are downloaded; each redirect
+  hop uses its own scheme's transport, so an `http` link that upgrades to `https` still completes.
 - **Default target**: `downloads_dir` (relative under `app_temp_dir`).
 - **NexusMods**: the API download link needs a key. Without one (or on a free account) the command
   prints the mod page and a `Manual download:` line naming the configured `downloads_dir` where the
   browser archive belongs.
 - **JSON (names)**: NDJSON — `{name, ok, archive, version, author, week, repo, mergedPack,
   deploySignals, deploySuggested}` per name, then `{ok, downloaded, failed, deployFailed, mods:[…]}`.
+  For a URL download `week` falls back to the `w<n>` token in the archive name (`"262"`) when the
+  source entry carries none.
 - **JSON (listing)**: streamed array of local rows.
 - **Flags**: `--out <dir>` root override; `-f` selects/picks files; `-s`/`--simple` (empty listing)
   hides the `file:`/`modinfo:`/`repo:` columns.

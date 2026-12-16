@@ -53,8 +53,10 @@ pins under `updateAll.pinned` / `updateAll.pinnedMods`. `imc mods pin` / `imc mo
 `{ok, action, file, pins}` (list) or the added/removed lists (mutation).
 
 **Streams:** human results go to stdout; warnings/conflicts/errors go to stderr (and so does the
-interactive activity line). A non-empty stderr is not a failure signal; use the exit code. Expected
-user errors are one line on stderr with no stack; unexpected errors print `Main error:` plus a stack.
+interactive activity line - a throttled live download byte count for repo mod downloads and the
+`setup` tool installers; `--no-progress` / `IMC_NO_PROGRESS=1` disables it). A non-empty stderr is not
+a failure signal; use the exit code. Expected user errors are one line on stderr with no stack;
+unexpected errors print `Main error:` plus a stack.
 
 **Color:** one gate covers every colored surface (the `--help` screen, the ` | ` mod-listing rows,
 the `mods update` compare table and the pack/merge log lines): `NO_COLOR` disables, `FORCE_COLOR`
@@ -97,11 +99,43 @@ imc help --prompts --json | ConvertFrom-Json   # catalog: key/what/placeholders/
 - The optional question operand is echoed as `.question`; `.logs` carries `detected`, `note` and
   `files[]` (kind, origin, path, exists, size, modified, backups) for the client and/or server
   `Icarus.log` locations. `imc` never reads the log body.
+- `.aiAgents` lists the configured harness names in launch order (after `<fix:opencode>`
+  resolution and any `IMC_AIAGENT_CMD` prepend). Each `config.ai_agents` entry is
+  `{name?, detect?, cmd}`: `detect: true` = always installed (no probe), `false` = never detected,
+  a command string = run through the shell (exit `0` = installed), absent = default
+  `<first cmd token> -v`. `IMC_AIAGENT_CMD='{"name":"","detect":"","cmd":[""]}'` prepends one
+  agent when it is a valid JSON object (invalid JSON warns and is ignored). `imc` never installs a
+  harness.
+- The prompt's `=== START ===` block asks the AI to use its **question tool** (not plain text) for
+  the (a)-(d) next-step choice (analyze/fix, create/release, find the right imc command, debug with
+  the repack `--edit` prompt) and wait for the answer; a supplied question is answered first.
 - `imc help --prompts` is the provenance surface: `sources[0]` is `"<packaged prompts.json>"` and
   every merged user file follows. Each catalog entry is `{key, what, placeholders, text}`.
-- `imc setup opencode` prints the harness instructions (a short status plus the instructions when a
-  harness is installed). `imc` never installs an AI harness. `setup all` finishes with the
-  informational `duckcli` then `opencode` reports: status when installed, instructions otherwise.
+- `imc setup opencode` prints a status block naming the external OpenCode CLI (desktop bundle /
+  `opencode-cli` / legacy `opencode`, with `-v` version) and the local internal install in
+  `config.opencode_dir` (+ version), each once, marking the install `imc` uses (internal first)
+  with ` - in use.`; any other configured AI harness is listed only when no OpenCode is found.
+  With either install present the full `OpenCode (free AI harness):` block is hidden and only the
+  short `Then set it up:` steps are printed (`/models`, `/connect`, `imc help` + `e`); otherwise
+  it prints the full instructions including `to install now locally, use imc setup opencode now`.
+  OpenCode resolves the internal instance in `config.opencode_dir` (`setup opencode now`) first,
+  then desktop `opencode-cli.exe`, then `opencode-cli` on PATH, then legacy `opencode` verified
+  by `-v` + semver; a desktop app folder without its CLI warns and never falls through to the GUI
+  `opencode` shim. The `setup opencode` info probe resolves the external CLI without the internal
+  rung so a local internal install never hides the external one. Launching the internal binary forces `--standalone` (unless the template already has
+  `--standalone` or `--server`) and injects `OPENCODE_CONFIG_DIR=<opencode_dir>/config`, so its
+  local config applies to a private server instead of OpenCode's shared background service (a
+  global config is never required or modified). Only the explicit
+  `imc setup opencode now` installs the pinned internal OpenCode release into `opencode_dir`
+  (download, unpack, write `config/opencode.jsonc` preconfigured for
+  `opencode/deepseek-v4.1-flash-free`, verify `-v`, prove config discovery with
+  `debug config --standalone`, run the headless functional check `run --standalone <prompt>` with
+  no `--model` override and stdin ignored; reuse an existing usable binary, `--force` re-downloads;
+  exit `3` on failure, `--json` emits the standard setup document). `--latest` (only with `now`) resolves the latest stable
+  GitHub release instead of the pin and reuses only when the installed version matches that tag.
+  `imc help` and `setup all` never install a harness; `setup all` finishes with the informational
+  `duckcli` then `opencode` reports: status when OpenCode, another harness or a local internal
+  install exists, instructions otherwise.
 - `imc setup imc-handler` registers the per-user `imc://` protocol handler (also part of `setup all`);
   `--dry-run` prints the plan and `--unregister` removes only imc's own key/file.
 - `imc setup uassetapi` reports the cooked-asset backend this build can use (the UE5-capable
@@ -114,7 +148,8 @@ imc help --prompts --json | ConvertFrom-Json   # catalog: key/what/placeholders/
   matches the pin, `3` when it is missing or differs. `--json` carries
   `{ok, target, check, installed, pinned, matches}`; `--force` re-downloads the pinned binary.
   `--check` and `--force` together are refused (exit `1`) - branch on the `--check` exit code and
-  run `--force` separately. `--force` is accepted by `setup data`/`all`/`repak` only. For
+  run `--force` separately. `--force` is accepted by `setup data`/`all`/`repak` and `setup opencode now` only;
+  `--latest` is accepted by `setup opencode now` only. For
   `setup data`/`all`, `--force` ALWAYS unpacks the complete game data, even with
   `use_data_directly=true` (direct mode is bypassed): it is the recovery path for a missing,
   truncated or corrupt cache - the folder is purged first, so exactly what `data.pak` ships
@@ -318,10 +353,16 @@ Caveat: files in a **custom** download dir (`mods download --out`) are not auto-
 Pass the archive path, or extract them first with `imc mods extract <path> --out <dir>`.
 
 `imc mods download` also accepts `imc://download/<mod>` / `imc://<mod>` operands (the OS handler
-form). A downloaded modpack/merged mod triggers a deploy question **only on an interactive TTY**;
-scripted runs never hang - they print the `imc deploy "<archive>"` hint. In `--json` the per-name
-record and the summary carry `mergedPack`, `deploySignals` and `deploySuggested`; a confirmed
-deploy that fails exits `3`.
+form), and one http(s) URL behind that scheme (`imc://https://host/file.zip`, or the browser's
+`imc://https//host/file.zip`), which downloads exactly like a plain URL argument. A downloaded
+modpack/merged mod triggers a deploy question **only on an interactive TTY**; scripted runs never hang
+- they print the `imc deploy "<archive>"` hint. An `imc://` run additionally holds its console open
+with `Press any key to close this window...`, but only when stdin and stdout are real TTYs and `--json`
+is off - automation never waits. In `--json` the per-name record and the summary carry `mergedPack`,
+`deploySignals` and `deploySuggested`; a confirmed deploy that fails exits `3`. The record's `week`
+falls back to a `w<n>` token in the archive name (`Icarus server modpack - w262.7z` → `"262"`) when
+the source entry carries none; the human notice prints `compat week: w<n>` and, on a mismatch with
+the current game build, a `caution:` line. Both are informational - nothing is blocked or merged.
 
 ### 2.4 Create a mergepack
 

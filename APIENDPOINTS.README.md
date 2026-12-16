@@ -421,7 +421,7 @@ shown; arrays become repeatable flags; `filters` becomes repeated `-f`.
 | `imc_pack` | `<mods...>` (pack/merge) | `mods`, `out`, `deploy`, `week`, `data`, `modlist`, `force`, `forceUassets`, `forceReorder`, `mergeUassets`, `recoverable`, `recoverDataOnly`, `id`, `filters`, `json` |
 | `imc_pack_container` | `pack <mods...> --type <t>` (container, no `.pak`) | `mods` (required), `type` (required), `container`, `name`, `id`, `withData`, `out`, `week`, `modlist`, `force`, `forceUassets`, `forceReorder`, `mergeUassets`, `json` |
 | `imc_convert` | `convert <mod>` | `mod` (required), `week`, `depot`, `manifest`, `steamUser`, `fresh`, `format`, `diff`, `out`, `id`, `verify`, `force`, `json` |
-| `imc_setup` | `setup <target>` | `target` (required), `week`, `depot`, `force`, `check`, `unregister`, `dryRun`, `json` |
+| `imc_setup` | `setup <target>` | `target` (required), `week`, `depot`, `now`, `latest`, `force`, `check`, `unregister`, `dryRun`, `json` |
 | `imc_update` | `update [version]` | `version`, `preRelease`, `json` |
 | `imc_ai_help_session` | `help` / `ai` | `command`, `question`, `editId`, `prompts`, `json` |
 | `imc_run` | arbitrary argv | `args` (required), `json`, `cwd`, `timeoutMs` |
@@ -440,6 +440,12 @@ Enum/format values:
 - `command` (`imc_ai_help_session`): `"help"` (default) or `"ai"`.
 - `setup.target`: `7zip`, `repak`, `unrealpak`, `uassetapi`, `data`, `specs`, `registry.json`,
   `repos`, `mods`, `migrate`, `mergeoptions`, `imc-handler`, `opencode`, `duckcli`, `all`.
+- `now` (`imc_setup`): only valid with `target: "opencode"` (appends `now`; installs the pinned
+  internal OpenCode into `opencode_dir`, proves its local config is loaded, and runs the functional
+  check instead of printing instructions). `force: true` with `opencode` requires `now`.
+- `latest` (`imc_setup`): only valid with `target: "opencode"` and `now: true` (appends `--latest`
+  before `--force`; ignores the pin and installs the latest stable OpenCode release from GitHub,
+  reusing an existing binary only when its version matches the latest tag); otherwise refused.
 - `week`: `true`, `"auto"`, `"bare"`, `""` → bare `--week`; an integer or numeric string →
   `--week <n>`; `false`/omitted → no flag.
 - `imc_run` refuses `start` and any `--edit`; `help`/`ai` get `--no-wait` unless `--prompts`,
@@ -487,7 +493,8 @@ complete object.
 - An empty `mods` array on download/extract lists the local store instead of downloading.
 - `mods update` with no `mods` is the compare report; `["all"]` or `["*"]` downloads every update.
 - `imc_mods_download` never prompts over MCP. A merged pack reports `mergedPack`,
-  `deploySignals` and `deploySuggested` instead of asking.
+  `deploySignals` and `deploySuggested` instead of asking. `week` falls back to a `w<n>` token in the
+  downloaded archive name (`Icarus server modpack - w262.7z` → `"262"`) when the source entry has none.
 - `filters` entries use the CLI grammar: `field:value`, comma = OR, `/re/` = regex.
 
 ### 4.3 Pins
@@ -566,6 +573,9 @@ table.
 { "name": "imc_setup", "arguments": { "target": "data", "week": 242 } }
 { "name": "imc_setup", "arguments": { "target": "data", "depot": "2" } }
 { "name": "imc_setup", "arguments": { "target": "repak", "check": true } }
+{ "name": "imc_setup", "arguments": { "target": "opencode", "now": true } }
+{ "name": "imc_setup", "arguments": { "target": "opencode", "now": true, "latest": true } }
+{ "name": "imc_setup", "arguments": { "target": "opencode", "now": true, "force": true } }
 { "name": "imc_setup", "arguments": { "target": "imc-handler", "dryRun": true } }
 { "name": "imc_setup", "arguments": { "target": "imc-handler", "unregister": true } }
 { "name": "imc_update", "arguments": {} }
@@ -1263,7 +1273,11 @@ with `IMC_UPDATE_API` (default `https://api.github.com`).
 
 `setup repak` and `setup 7zip` download the pinned asset for the current OS/arch into the app temp
 folder. repak v0.2.3 publishes nothing for macOS or arm64, so those platforms fall back to UnrealPak
-or report the unsupported target.
+or report the unsupported target. `setup repak`, `setup 7zip`, `setup opencode now` and
+`setup unrealpak` stream to disk and show the same live
+`Downloading <tool> ... <MB> / <MB> (<pct>%)` stderr activity line as `imc mods download` on an
+interactive TTY (`--no-progress` / `IMC_NO_PROGRESS=1` turns it off; piped and `--json` runs never
+show it).
 
 ### 10.7 `imc://` protocol handler (local, not HTTP)
 
@@ -1275,12 +1289,24 @@ runs `imc mods download "<uri>"`.
 | `imc://download/<percent-encoded-mod>` | canonical; preserves case |
 | `imc://<mod>` | short form (authority may be lowercased by the OS/browser) |
 | `imc:///<mod>`, `imc:/<mod>` | empty authority / single slash, accepted |
+| `imc://https://host/path`, `imc://http://host/path` | one http(s) URL operand, as provided - downloaded exactly like `imc mods download "<url>"` |
+| `imc://https//host/path` | the browser's serialization of the above (scheme `imc`, host `https`, empty port dropped) - same download |
+| `imc://download/https://host/path` | URL behind the canonical prefix |
 | `imc://docs/<page>` | reserved for MCP resources, never a download |
 
-Rejected: empty values, control characters, a nested scheme (`imc://https://...`), a leading `-` or
-`--`, path separators, `.`/`..` traversal, `?`/`#` junk, over-long values. Registration is per-user
-(Windows `HKCU`, Linux `.desktop` + `xdg-mime`); macOS is instructions-only. `--dry-run` prints the
-exact plan and changes nothing; `--unregister` removes only imc's own key/file.
+The URL operand keeps the URL verbatim (percent-encoding included, no double decode); only `http` and
+`https` are accepted, and a host is mandatory. Query strings/fragments are legal in the URL form (they
+are not legal in a mod name).
+
+Rejected: empty values, control characters, any non-http(s) scheme (`imc://file://...`,
+`imc://javascript:...`, `imc://ftp://...`), a leading `-` or `--`, path separators, `.`/`..` traversal,
+`?`/`#` junk (mod names only), over-long values (512 chars for a mod name, 2048 for a URL). Registration
+is per-user (Windows `HKCU`, Linux `.desktop` + `xdg-mime`); macOS is instructions-only. `--dry-run`
+prints the exact plan and changes nothing; `--unregister` removes only imc's own key/file.
+
+When the invocation carried an `imc://` operand, the command keeps its console open after finishing
+(`Press any key to close this window...`) so the download lines and the merged-pack deploy offer stay
+readable. `--json` runs and non-TTY stdin/stdout never wait.
 
 ---
 
