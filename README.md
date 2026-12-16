@@ -93,9 +93,17 @@ It creates merged mods compatible to [Jimk72/Icarus-Mod-Manager](https://github.
 - 🗹 UE5 uasset patching (basics) / mod packing
 - 🗹 Log analysis using AI (dedicated prompt with `imc help`)
 
-**> 0.1.191** *WiP*
+**0.1.199**
+- 🗹 imc:// URL operands, supporting different styles (required due to chromium modifying the uris)
+- 🗹 rework terminal output for imc handler
+- 🗹 linux version
+- 🗹 setup commands get download progress
+- 🗹 internal OpenCode installation (`imc setup opencode now`)
+
+**> 0.1.199** *WiP*
 - ☐ a TUI
 - ☐ UE4SS / UE5SS support and UE*SS mods support
+- ☐ nexusmods token support
 
 **future options**
 
@@ -189,7 +197,7 @@ imc mods "teleport" --json
 (_) ___ __ _ _ __ _   _ ___       _ __ ___   ___   __| |       ___| (_)
 | |/ __/ _` | '__| | | / __|_____| '_ ` _ \ / _ \ / _` |_____ / __| | |
 | | (_| (_| | |  | |_| \__ \_____| | | | | | (_) | (_| |_____| (__| | |
-|_|\___\__,_|_|   \__,_|___/     |_| |_| |_|\___/ \__,_|      \___|_|_| v0.2.191
+|_|\___\__,_|_|   \__,_|___/     |_| |_| |_|\___/ \__,_|      \___|_|_| v0.2.199
 
 Complete CLI replicating IcarusModManager PAK repack: reads .EXMOD, Laanp Script and CrystalFerrai Patch, applies JSON changes to data/, builds a mod's /Icarus/Content/Data/, creates a .pak from a single mod or a mod pack with multiple mods
 
@@ -216,7 +224,7 @@ Usage:
   imc setup migrate                                                                       copy icarus mod manager's Extracted_Mods/TempDownload into local dirs and add missing .modinfo.json
   imc setup mergeoptions                                                                  build IMM merge options as ordinary EXMOD mods (single-file repo document + local-registry registration)
   imc setup imc-handler [--unregister] [--dry-run]                                        register the imc:// protocol handler for the current user (--unregister removes it; --dry-run prints the plan)
-  imc setup opencode                                                                      print OpenCode install/setup instructions (never installs; reports OpenCode or another AI harness)
+  imc setup opencode [now] [--force] [--latest]                                           print OpenCode info/instructions; "now" installs an internal copy (--force re-downloads; --latest gets the latest release)
   imc setup duckcli                                                                       print Cyberduck CLI (duck) install/setup instructions (never installs; optional deploy upload helper)
   imc setup all [--force] [--json]                                                        run all setup steps in dependency order (--json: per-step document)
                                                                                           not triggered by setup all: the unselected pak tool (unrealpak, or repak when pak_tool="unrealpak")
@@ -319,7 +327,7 @@ Options:
   -f, --filter <f>             with imc mods / repack / unpack: AND-filter the results or operands (repeatable; see "Filters" below)
       --files                  with imc mods (list / search): also print every downloadable file of a mod (as ids) and list every container of a mod as "<mod-id>/<files-key>".
       --edit [<id>]            repack/convert: pause before the merge (repack) or after the output is written (convert); writes E:\TEMP_icarus_mods\app_temp\edits\prompt.<id> and waits for
-                               PRESS ANY KEY (e = edit in with AI: pick from opencode|opencode mini|baio|claude|codex|agy|aider|goose|pi|freehand|gemini|hermes|openclaw|mini-swe-agent|kimi; ESC/Ctrl+C cancels),
+                               PRESS ANY KEY (e = edit in with AI: pick from OpenCode|OpenCode mini|Baio|Claude|Codex|Agy|Aider|Goose|Pi|Freehand|Gemini|Hermes|OpenClaw|Mini SWE Agent|Kimi; ESC/Ctrl+C cancels),
                                files E:\TEMP_icarus_mods\app_temp\edits\continue.<id> / E:\TEMP_icarus_mods\app_temp\edits\cancel.<id>.
                                <id> (12 hex) reuses an existing prompt.<id> and skips straight to the wait
       --editid <setid>         repack/convert: ENFORCE the edit session id (never regenerated; the value must be 12 hex or the run errors).
@@ -330,6 +338,7 @@ Options:
       --host <ip>              start mcp only: per-run override of mcp_http_host
       --port <n>               start mcp only: per-run override of mcp_http_port (0 = OS picks)
       --check                  setup repak only: report the installed version against the pin (read-only; exit 0 match, 3 missing/mismatch)
+      --latest                 setup opencode now only: ignore the pinned release and download the latest stable OpenCode release from GitHub
       --unregister             setup imc-handler only: remove the per-user imc:// registration
       --dry-run                setup imc-handler only: print the plan (register or --unregister) and change nothing
       --permanent, -p          mods pin only: make the pin permanent (move the archive + sidecars into _pinned/)
@@ -402,6 +411,7 @@ Environment:
   FORCE_COLOR=<v>            force ANSI colors even when stdout is piped (any value except 0/false; NO_COLOR still wins)
   TERM=dumb                  treat the terminal as non-interactive (plain help, uncolored listings)
   IMC_NO_PROGRESS=1          disable the interactive stderr activity line (same as --no-progress)
+  IMC_AIAGENT_CMD=<json>     prepend one AI agent to config.ai_agents for this run: {"name":"","detect":"","cmd":[""]} (valid JSON object; invalid warns + ignored)
 
 Adding your own mods repo (public repo list):
   Comment at https://gist.github.com/BananaAcid/5dc703c5cf73a41291bdcee400a8ca38
