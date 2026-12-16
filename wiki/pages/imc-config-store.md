@@ -1,0 +1,186 @@
+---
+type: entity
+area: config
+updated: 2026-12-16
+sources: [app-agents-md-2026-12-02, app-changelog-2026-12-02]
+as-of: 0.2.195
+---
+
+# Config store and caches
+
+## The ladder (binding)
+
+```
+package.json → config          read-only defaults, never written by the app
+   ↓ deepMergeConfig
+<selected base>\config.json    live store: SPARSE overrides, user-owned
+   ↓ deepMergeConfig
+--config/-c <file>             JSON overlay, in memory only, never persisted
+```
+
+`CFG` is exactly `deepMergeConfig(pkg.config, CONFIG_STORE_JSON)` then `applyConfigOverride`.
+
+**Keyed-array merge**: an array key merges **per entry** when both sides are non-empty object arrays
+and one allowlist identity field (`name`, `id`, `key`) exists in every entry of both sides. Merged
+lists are unique by identity; same identity + different content updates in place (later layer wins,
+base position kept); unknown identities are appended. Otherwise (scalar arrays, `[]`-to-clear,
+missing identity fields) the overlay replaces wholesale — legacy semantics.
+
+**Exception — `config.registries` (0.2.187)**: the repo-source list is ALWAYS replaced wholesale
+(store/overlay array wins, `[]` = none). It is an ordered `{type, url, name}` list where order and
+membership are the user's, so per-entry `name` merging would resurrect deleted entries and reorder
+nothing. `writeConfigStoreDiff` also keeps a store `registries` value verbatim; the retired
+`dl_repo*` keys are dropped from the store on the next write (no value migration).
+
+## Store bootstrap
+
+Runs first at module top, before anything reads config. The base directory is chosen by
+`permissibleBaseIn()` (one selection shared by the store, `prompts.json`, `registry.json` and the
+app-temp fallback):
+
+1. `config.permissible_path_overwrite` = `"appdir"` | `"home"` | `"sysappdata"`, when that base is
+   writable. The store's own value overrides the package.json default; the `--config` overlay is
+   never consulted (bootstrap runs before CFG).
+2. else the first **existing** `config.json` (home → per-user data dir → app dir) whose base is
+   writable;
+3. else the first **writable** creation slot (app dir → home → per-user data dir);
+4. else the app dir (the create write then reports the real error).
+
+Bases: `appdir` = `<appdir>`; `home` = `~/.config/<package.json name>` (sanitized by
+`storePkgNameDir`); `sysappdata` = `%LOCALAPPDATA%\<name>` (macOS `~/Library/Application
+Support/<name>`; elsewhere `$XDG_DATA_HOME/<name>` or `~/.local/share/<name>`).
+
+The selected base is used for the store and for newly created companion files; existing
+`prompts.json`/`registry.json` files are still read from every Config-Location. When no store
+exists, a thin `{}` is created in the selected base; a write failure walks the remaining bases.
+"Exists" means an actual **file** — a directory squatting on the path counts as uncreatable.
+Invalid JSON or an array top level is a **hard error** (exit 1); defaults stay live.
+
+The bootstrap notice is **silent by default**: `Config store initialized: <path>` prints only when
+debug is on, and only on the run that created the file.
+
+## Who reuses the ladder
+
+`permissiblePath(rel)` = `join(selected base, rel)` is the ONE resolver. The three bases and their
+tiers are not private to `config.json`:
+
+| File / decision | Tiers | Difference from the store |
+| --- | --- | --- |
+| `config.json` | selected base (above) | created as `{}` when absent; failure is fatal |
+| `prompts.json` | `<appdir>`, `~/.config/<name>`, per-user data dir | all three read-only, merged over the packaged prompts (later file wins); never created |
+| `registry.json` | `<appdir>`, `~/.config/<name>`, per-user data dir | read from the first real file; the template write goes to `permissiblePath`, never clobbers, and is non-fatal |
+| app temp root | config `app_temp_dir` (default `<appdir>\.cache`; null = `<appdir>\.temp`) | an UNTOUCHED shipped default that is unwritable uses the SAME relative folder under the selected base, then the per-user data dir, and persists the choice; explicit values are never redirected |
+
+The `registry.json` readers/writers cite the store rules verbatim. `sysappdata` is the platform data
+dir (`perUserDataDir`), not `~/.config`; that is why the temp fallback can be
+`%LOCALAPPDATA%\<name>\.cache` even when the store lives in `~/.config`.
+
+## Temp sub-folders (`tempDirFromConfig`) (0.2.176)
+
+The CLI-owned folders under the temp root share one resolver, `tempDirFromConfig(key, default)`:
+null/empty -> `<app_temp_dir>\<default>`, relative -> under `app_temp_dir`, absolute -> as-is. A
+hand-set key is never rewritten by the app (preserved verbatim by `discoverConfig`).
+
+| key | default folder | used by |
+| --- | --- | --- |
+| `downloads_dir` | `downloads` | download store |
+| `extracted_dir` | `extracted` | `unpack` / `mods extract` / pack resolution |
+| `converted_dir` | `converted` | `imc convert` default output root |
+| `packed_dir` | `packed` | `imc pack` default container output |
+| `game_data_dir` | `game_data` | versioned game-data cache |
+| `depots_dir` | `depots` | steamcmd depot store |
+| `edits_dir` | `edits` | `--edit` handshake files |
+| `sevenzip_dir` | `7zip` | `setup 7zip` install root |
+| `opencode_dir` | `opencode` | `setup opencode now` internal install root (`opencode(.exe)` + `config/opencode.jsonc`; first `<fix:opencode>` rung) |
+
+`pak_output_dir` stays outside this family: it has its own resolver (default
+`<app_temp_dir>\repacked`) and serves repack/deploy; `imc pack` containers use `packed_dir`.
+
+`<imc:KEY>` in a local `registry.json` cell resolves a key from this table with the same rule
+(`<imc:downloads>` = `downloads_dir`, `app_temp` = the root; the shipped default is the fallback) —
+see [repos](imc-repos-and-mergeoptions.md#url-placeholders-registryjson).
+
+The merge/validate half is reused too: `package.json config` is the read-only base,
+`--config/-c` deep-merges last with the same invalid-JSON / non-object hard errors (but warns on
+unknown keys and never persists), and `discoverConfig` / `setConfigStoreKey` write back through the
+sparse diff. Only the store and the overlay are hard-error paths; prompts and registry failures stay
+non-fatal.
+
+**Divergence to keep in mind**: the store writes with its own `writeStoreFile` (fixed
+`config.json.tmp`, no mkdir); every cache, marker and `registry.json` write uses `writeFileAtomic`
+(unique temp per pid/sequence, mkdir by default). Caches (`modinfo_cache`, `readme_cache`,
+`repos_cache.json`, `repos_<key>.json`, game-data meta) live under `APP_TEMP`, so they depend on the
+store only through `app_temp_dir` - not on the store file's location.
+
+## Sparse-write discipline
+
+App-generated writes persist **only keys whose resolved value differs from the current package.json
+defaults** (nested objects diffed recursively; arrays and scalars atomic). Defaults therefore stay
+live across app updates, and a fresh `{}` store is invisible. Keys present in the store but unknown
+to the defaults survive regeneration verbatim — store-only user keys are never dropped.
+
+## Caches and their invariants
+
+| Mechanism | Contract |
+| --- | --- |
+| **Atomic writes** (`writeFileAtomic`) | every fetched-then-cached artifact is written to `<file>.download` and renamed only after the complete write; a killed process can never leave a half-written cache under its real name |
+| **`.src.json` hint** | the `mij` parser reads the cached branch/filename hint BEFORE the candidate ladder and makes exactly one `httpsGet` attempt — a stale refetch costs 1 request instead of 8+ probes |
+| **`.miss.json` (modinfo)** | a total-ladder failure writes a negative marker; within the `info_cache_timeout` window the ladder is skipped entirely (stale disk cache served, else null). Forced fetches bypass the skip but still refresh the marker on failure |
+| **`.miss.json` (readme)** | same pattern for readmes; fixed a 15 s silent tail after the search output was already complete |
+| **Timing debug** | `CFG.debug`/`IMC_DEBUG` yields `DEBUG https: <url> -> <status> (<ms> ms[, N redirects])` at the transport funnel, per-repo drain timings, and total gather+print time |
+| **`mapPool`** | generic pool, width `poolSize()` = 16 default, `IMC_POOL_SIZE` can only LOWER it; results in input order |
+| **`startPoolFutures` + `drainFuture`** | results stream as soon as found, in input order; futures are all pre-created at return (a slot-hole bug once crashed the readme map) |
+| **Fully-async caches** | cache read paths run on `fs.promises`; the sync side (`writeFileAtomic`) is deliberately still synchronous so an atomic rename never interleaves |
+| **Freshness short-circuit** | non-empty defaults with `package.json` touched <5 min ago, or a non-empty store touched <5 min ago, skips probing and rewriting. A fresh-but-EMPTY store does not short-circuit |
+| **Pre-CFG bindings** | `resolveAppTempDir`/`APP_TEMP` read `resolveConfigRaw(key)` = defaults ⊕ store, never the `--config` overlay |
+
+## Discovery
+
+`discoverConfig()` builds fresh/gold values with the machine probes, preserves user state from the
+**merged** base (defaults ⊕ store), and writes via `writeConfigStoreDiff(cfg)` — not `savePkg`.
+The pkg fallback path (`Steam/Icarus content path not found`) also persists to the store and tells
+the user to set `icarus_content_path` there. `setup unrealpak`'s found-exe preference goes through
+`setConfigStoreKey('unrealpak_path', found)`.
+
+**Probe gotcha**: Windows `fs.copyFileSync` keeps the SOURCE mtime, so a sandbox app copy made right
+after editing `app/package.json` inherits a <5 min pkg and discovery is skipped. Any probe claiming
+"regeneration ran" must backdate the sandbox `package.json` explicitly.
+
+## `config_descriptions` mirrors `config` (binding)
+
+The two objects hold the **same keys in the same order** (the `imc config` printer walks the
+defaults, so drift mispairs the surface), and every stated default must equal the `config` value.
+Never describe the retired `.\temp` layout in a description — use `<app_temp_dir>\...`. `--help`
+stays key-free by design, so a description change never needs a help change but **does** require
+re-pinning the golden.
+
+## `game_data_path` = the persistent `--data` (v1.0.52)
+
+The config key is the per-run parameter's persistent default, never its overrider:
+
+**precedence: `--data` > config key > `<game_data_dir>\<required_version>` cache**
+
+Both merge call sites pass `args.dataPath || null` and let `openGameData()`'s config branch supply
+the key — routing an explicit `--data` through the config branch logged a manual path as
+"configured". `openGameData()` is the single provenance reporter (`Using alternative data folder
+(override)` / `(config)` / `Using extracted data folder`). When unset the key stays ABSENT from the
+sparse store — no `null` override is ever invented.
+
+## `imc config`
+
+Prints `defaults:` (package.json, read-only) + `store:` (path in use, `(fallback ...)` marker when
+the store is not in the app dir) + `[store]` markers on overridden values, then the two resolved
+runtime keys `gameMods` (deploy folder) and `permissiblePath` (Config-Location base) with
+descriptions. `--json` is the effective merged config with those two keys top-level (no `paths`
+block; the other directories remain their relative config values).
+
+`--descriptions` emits a `key -> description` map (JSON) or one `key: description` line (text),
+including the two runtime keys; `--initial` shows the bundled `package.json` config values with no
+store merge and no runtime keys; combined they emit `key -> { description, initial }`. The runtime
+keys are computed per run and never written to the store, so their descriptions live in code, not
+in `config_descriptions` (which stays a key-for-key mirror of `config`).
+
+## Source
+
+app-agents-md-2026-12-02 — section
+`## Config store <appdir>\config.json`.

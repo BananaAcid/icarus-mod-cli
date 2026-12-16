@@ -1,0 +1,210 @@
+---
+type: entity
+area: testing
+updated: 2026-12-16
+sources: [app-agents-md-2026-12-02, app-changelog-2026-12-02]
+as-of: 0.2.198
+---
+
+# Testing and environment cheat sheet
+
+## Gates
+
+```powershell
+cd app
+bun imc.ts -h                        # real parse + run
+bunx tsc --noEmit -p tsconfig.json   # error set must not grow vs baseline
+bun tests\<name>.mjs                 # individual test / probe
+```
+
+- **Run the SOURCE, not `imc.exe`** - see [build and versioning](imc-build-and-versioning.md).
+- `tsconfig.json` is generated (gitignored) from `package.json`'s `tsconfig` section, which turns on
+  `noUnusedLocals`: a dead import, type, constant, local or unread host binding fails the `tsc` gate.
+  Delete the dead code instead of silencing it; when a declaration exists only so other modules may
+  use it, it belongs in a module, not in `main.ts`.
+- A probe needing an isolated app dir copies `app/**/*.ts` (plus `package.json` and the backend
+  payload it uses) into its sandbox; it never copies the exe.
+- **A probe that needs local data prints `SKIP`, it does not fail.** Fixture-bound tests (a
+  `game_data` dump, a `test_runs/` bucket, `build/.cache`, a machine-specific doc) print
+  `SKIP: <what is missing>` and exit 0 when the fixture is absent, so a clean clone's sweep is
+  green-but-honest. Probes that compare against a frozen reference artifact (a v1.0.50 build tree, an
+  IMM pak, a timestamped run bucket) are **manual**: they print `SKIP: manual probe ...` and exit 0
+  unless `IMC_MANUAL_PROBES=1` is set. Never "fix" a red probe by deleting its assertion - give it a
+  fixture-independent contract, a `SKIP` guard, or a manual gate.
+- **When behaviour changes on purpose, the probe expectation changes in the same commit.** A probe
+  that still asserts the retired contract (a bare-integer `imc week`, EXMOD rows in a payload-mode
+  merge, a fake `0.1.x` release feed below the installed version) is a false alarm that hides the
+  next real regression.
+- Backend-specific probes live under `tests/ue4/` (the Rust wasm backend) and `tests/ue5/` (the
+  embedded UAssetAPI bundle); the shared engine-gate/fingerprint/pak gates stay at `tests/`.
+- Spawning probes use `process.execPath` (== `bun`), never a literal runtime name.
+- The AI help session has a unit gate (`tests/test_command_help.mjs`), the `ai_agents` launcher
+  unit gate (`tests/test_agent_cmd.mjs`: tokenizer, placeholders, `cmd`-array/`&&` chains) and an
+  offline e2e gate (`tests/probe_command_help.mjs`) — contract on
+  [help session](imc-help-session.md). The e2e `--config` overlay must override **every** seeded
+  `ai_agents` name with a missing command: the overlay's array is key-merged by `name`, so one fake
+  entry does not remove the installed opencode entries. The seeded names are derived from
+  `package.json` `config.ai_agents`, so a new default harness is covered automatically.
+  `probe_command_json_v0109.mjs` also covers `help --json` / `help --no-wait`. The internal OpenCode
+  installer has its own offline gates: `tests/test_opencode_setup.mjs` (pinned asset map/config),
+  `tests/test_setup_opencode.mjs` (info vs `now` flow with a fake SetupHost: external + local
+  install listed once each with the used one marked - internal wins - and the full block hidden +
+  new `Then set it up:` steps; `stdin: 'ignore'`) and
+  `tests/probe_opencode_cli_e2e.mjs` (internal `opencode_dir` binary wins over desktop; sandboxed
+  `opencode_dir` in the overlay so a host install never leaks in; external-only / both / local-only
+  status + short steps).
+- **Offline sandbox probes pin the repo source.** A probe that fabricates caches writes a sandbox
+  `config.json` with `app_temp_dir` plus
+  `registries: [{type:'rj', url:'', name:'Project Daedalus Mods Database'}]` (empty url = no network;
+  `rj` serves its cached raw document) and every `repos_cache.json` ref carries `registries: ['rj']`.
+  Add `{type:'lrf', url:'./registry.json', name:'Local Registry File'}` when the probe needs the local
+  registry. A store `registries` array REPLACES the package defaults wholesale, so no live
+  gist/cfr/nmr row leaks in. `getMergedRepos()` rejects a fresh cache whose provenance names an
+  unknown/removed entry and silently rebuilds from the live entries (network + real rows). Reference
+  fixture: `tests/probe_repo_registries.mjs`.
+- `probe_command_golden` is a **same-checkout** check: the captured bytes embed the app root
+  (`Store in use`, default output dirs, the `-c` overlay path) and the config store's
+  `downloads`/`extracted` paths. Pin it with `--golden` in the canonical checkout (`app/` under the
+  repo parent, where `temp/` and `downloads/` live), never from a linked worktree or another
+  machine - a worktree pin false-fails 13/26 vectors here. After a pin, run `--check` in the same
+  checkout and commit `tests/golden/probe_command_golden.json` (the only artifact a clone needs).
+  The capture, the generated `-c` overlays and the fabricated data-cache sandbox live under
+  `temp/`, which is gitignored - never commit them.
+
+## Exit codes
+
+| code | meaning |
+| --- | --- |
+| `0` | all requested names/steps succeeded (including by-design degraded states) |
+| `1` | every requested name failed; usage errors; uncaught errors; failed `unpack` |
+| `2` | partial batch (some names succeeded, some failed) |
+| `3` | setup or pack failure — "never deploy after a failed pack"; also the merge order-clash exit |
+
+**Expected errors print message-only** (`class ExpectedError`): the top-level `main().catch` prints
+`e.message` ONLY on stderr for them, while unexpected errors keep the full `Main error:` report with a
+stack. The class covers user-input validation: `Unknown flag: <arg>`, `--config` errors, the discovery
+fallback, `--editid`/`--out`/`--unpacker`/`--week` validation, and the cross-flag guards.
+
+The same contract applies at **bootstrap**: `discoverConfig()` runs at module scope, so `createCfg()`
+prints `e.message` only and exits 1 for `ExpectedError`, and rethrows anything else.
+
+`mods search` misses print to stderr but intentionally keep **exit 0**.
+
+Bare `imc mods update` is also informational and **always exits 0**; scripts must read
+`summary.updates` from `--json`, not the exit code. `mods update all` uses the normal `0/1/2`
+batch codes.
+
+## Automation contract (0.1.109)
+
+- **Exit code is the control-flow signal.** Warnings, conflicts and expected user errors also go
+  to stderr, so a non-empty stderr is not a failure signal.
+- **Every command accepts `--json`**, and `--json` is never silently ignored. stdout stays
+  machine-only: progress, warnings and errors go to stderr.
+- **Streaming shapes**: named `mods download/extract/update <names>` emit **NDJSON** (one complete
+  object per finished item, then a final summary line). `mods` list/search keep their single
+  streamed array. `mods update all`, `mods meta`, `convert`/`--verify` stay one final document.
+- **Pack/merge `--json`** returns `{ok, pak, deployed, week, mods[], warnings[]}`; a failure still
+  leaves a parseable `{ok:false, … , error}` on stdout. `deployed` is `null` without `--deploy`.
+- **`imc config --json`** carries the effective config plus two resolved runtime keys, top-level:
+  `gameMods` (deploy folder) and `permissiblePath` (Config-Location base). The other directories stay
+  relative config values, so scripts resolve that ladder once (the `AUTOMATION.README.md` helpers do).
+  `--descriptions` / `--initial` switch to a description map / bundled package.json defaults.
+- **`imc status --json`** is the offline "needs repack / needs deploy" verdict; it never fetches.
+- **TTY progress** is a throttled stderr activity line (never stdout); `--no-progress` /
+  `IMC_NO_PROGRESS=1` disable it. JSON is unaffected.
+- Runnable PowerShell/Bash recipes live in `app/AUTOMATION.README.md`; per-command examples are in
+  `app/EXAMPLES.README.md`; the flag/value reference is `app/COMMANDS.README.md`; the completed
+  command-output design record is [the command backlog](imc-command-backlog.md).
+
+## Output-stream convention
+
+- human results → `console.log` (stdout)
+- negative outcomes, degraded states, conflicts → `console.error` (stderr)
+- under `--json`, ALL human lines (including `console.log` progress) are routed to stderr, so
+  stdout stays a pure document/NDJSON stream.
+
+**Live progress is INTERACTIVE-ONLY**: the activity line is throttled and written to **stderr** only
+when it is a TTY; it is cleared before real stderr output and on exit. Streaming downloads reuse it for
+live byte counts (`Downloading "<name>" ... 12.3 MB / 1400.0 MB (1%)`) through the shared
+`liveDownloadProgress(what)` in `app/core/cli_output.ts`; the `setup` installers (`opencode now`,
+`7zip`, `repak`, `unrealpak`) call the same helper, and the batch line is drawn before the first
+outcome exists, so a single large download never shows a blank console. Non-TTY runs and `--json`
+never get it on stdout. `--no-progress` / `IMC_NO_PROGRESS=1` opt out.
+
+## Logging
+
+Test runners live in `app/tests` (`test_*.mjs` / `probe_*.mjs` / `run_*.mjs`). Logs go to
+`temp/*.sx*.log` and **must end with `# exit=<n>`**; failures are logged as `[ERROR]` and appended to
+`temp/.ERROR.log`.
+
+### Structured pack/merge log (0.2.190)
+
+`imc pack`/repack output goes through `app/core/pack_log.ts` (set the run's mod count once with
+`setPackLogModTotal(n)`):
+
+- Mod lines are `[Mod  x/N] [ACTION] text`, right-padded to the widest mod number in `N`
+  (`[Mod  1/30]`, `[Mod 12/30]`; no total = `[Mod 7]`).
+- Mod continuation lines print only indentation spaces plus `[ACTION] text`, indented to the tag
+  width (`12` cols for 30 mods, `10` for 4, `14` for 100; default `12`).
+- Pack lines are `[Pack] [ACTION] text`; pack continuation lines are `7` spaces + `[ACTION] text`.
+- The plain-text layout is ALWAYS the same. ANSI colors come from the ONE `isColorEnabled()` gate
+  (`NO_COLOR` wins, `FORCE_COLOR` overrides, interactive stdout only, `TERM=dumb` off) and are never
+  emitted under `--json` (`JSON_MODE`); stripping SGR codes reproduces the plain line exactly.
+- Known action keywords use the preview palette (`PROCESS`, `SCRIPT`, `PATCH`, `PAYLOAD`, `DATA`,
+  `TABLE`, `CONFLICT`, `WRITE`, `MERGE`, `PAK`, `DEPLOY`, `RECIPE`, `EXMOD`, `GATE`, `INFO`, `MODS`,
+  `STAGE`, `ASSET`, `PATCHMODE`, `RECOVER`, `WARN`, `ERROR`, `SKIP`, `CHECK`, `NOTE`); unknown keywords
+  stay plain. `plBold()`/`plDim()` tint names/authors/paths only when color is on.
+- `logMod`/`logModInfo`/`logPack`/`logPackInfo` take a per-line stream (`log`/`error`/`warn`); under
+  `--json` warnings are collected from stderr.
+
+Unit gate: `tests/test_pack_log.mjs` (101 checks: gate precedence, padding/indents, palette,
+colored/plain strip parity, bold/dim, streams, JSON-mode plain). Pack-flow regression probes pin
+the structured tags on stdout/stderr.
+
+`runCapture` in `tests/test_workflow/lib.mjs` supports `tee`/`teePrefix`: stdout/stderr are written to
+the console in real time (with a step prefix) while still being captured for the step log.
+
+## Download hardening
+
+`downloadFile` fails BEFORE saving on any non-2xx. Redirects are capped at 5 hops; a request aborts
+after 30 s of socket inactivity. `downloadFile` streams to disk (no RAM buffering) and renames only
+after HTTP 200 + complete body.
+
+`normalizeGithubRawUrl` rewrites GitHub file-view URLs to raw form **at request time only** — repos.json,
+gist lists, caches, `imc repos` echo and sidecar URLs stay byte-verbatim. It handles `/blob/` and legacy
+`/raw/`, strips a stray `/raw/` segment on the raw host, and collapses `raw.raw.githubusercontent.com`.
+`/releases/download/` and non-GitHub URLs are untouched.
+
+`verifyArchiveFile` gates every extraction:
+
+| kind | check |
+| --- | --- |
+| `.pak` | structured check via the backend's info/list exit — a pak's backing store STARTS WITH zero bytes (the index is in the file tail), so never check offset 0 for a magic |
+| zip-shaped (`.exmodz` / `.MODPACKZ` / `.zip` / `.patch.zip`) | `PK` signature at offset 0 |
+| 7z-shaped (`.7z` / `.patch.7z` / `.MODPACK7z`) | 7z signature `37 7A BC AF 27 1C` at offset 0 |
+
+Failure → `File verification failed: <path> - <reason>` on stderr, no unpacking. Sidecars are
+deliberately not signature-checked.
+
+## Spec doc
+
+`EXMOD_SPECS_MD` embedded in `main.ts` is the source of truth; `setup specs` exports it verbatim to
+`<app artifact dir>/exmod-specs.md`. Keep them in sync only via the app's own embed/export steps —
+never hand-edit either, and never write into `app/`.
+
+## Environment pitfalls
+
+- **PowerShell**: never `head`/`tail`/`wc`; `Select-Object -First N` in a pipeline may kill the node
+  process early (useful anti-hang trick); PowerShell JSON mangles backslashes — always use node helpers
+  for `package.json`.
+- **PTY**: use `tools.pty_spawn/pty_read/pty_write`; non-TTY `--edit` pauses are released by writing
+  `continue.<id>`/`cancel.<id>` (ESC ⇒ exit 1 `Edit cancelled.` = expected).
+- **Comparison helper pattern**: `repak list/unpack` both paks, SHA-256 per file, `JSON.parse`-compare
+  tables (formatting-independent), then per-`Name` row diff for real deltas.
+- Helpers live in `%TEMP%\opencode\` (the harness temp dir; e.g. `colcheck.cjs`, a usage-column
+  checker that expects a literal ` # ` in source).
+
+## Source
+
+app-agents-md-2026-12-02 — section
+`## Testing / environment cheat sheet`.

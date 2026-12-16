@@ -1,0 +1,234 @@
+---
+type: entity
+area: pack
+updated: 2026-12-16
+sources: [app-agents-md-2026-12-02, app-changelog-2026-12-02]
+as-of: 0.2.191
+---
+
+# `imc pack` — container output (no `.pak`)
+
+`imc pack <mod> [<mod> ...] --type <t>` builds a distributable **container** from the exact same merge
+that `imc <mod> ...` performs. It is a serialization choice, not a second merge implementation:
+`runPackFlow()` is shared through a `PackTarget = 'pak' | 'container'` seam, and the pack tail runs
+after `checkBuildAssetEngine()` and before the repak/UnrealPak response file, so no `.pak`, no
+deploy, no merged `.md` sidecar and no pak-tool prerequisite apply.
+
+```powershell
+imc pack <mod> [<mod> ...] --type <none|minimal|exmod|mixed|patch>
+        [--container <exmodz|zip|patchzip|modpackz|patch7z|modpack7z|7z>]
+        [--name <base>] [--id <id>] [--with-data] [--out <dir|file>] [--json]
+        [--week [<n>]] [--modlist <file>] [-f <f> ...]
+        [--force] [--force-uassets] [--force-reorder] [--merge-uassets]
+        [--edit [<id>] [--editid <setid>]]
+```
+
+`pack` is a `MAIN_COMMANDS` keyword (before the usage gate and the pack fall-through), so a mod
+literally named `pack` is unreachable — same trade-off as `convert`/`unpack`.
+
+## Types and layout
+
+| `--type` | default container | content | channel |
+| --- | --- | --- | --- |
+| `exmod` | `<name>.EXMODZ` | payload under `<name>/` + `Extracted Mods/<name>.EXMOD` | EXMOD rows diffed from the merged result vs the game base |
+| `mixed` | `<name>.MODPACKZ` | payload + `.modpack.json` + `_imc/<rank> <mod>/` | none; the folders are the offline rebuild source |
+| `minimal` | `<name>.MODPACKZ` | payload + `.modpack.json` | none; a repack re-resolves the store |
+| `none` (`false`) | `<name>.MODPACKZ` | payload only | none; refused when the merge touched tables unless `--with-data` |
+| `patch` | `<name>.patch.zip` | `mod.info` + one `*.patch` per changed table/asset + info-only `<name>.EXMOD` | CrystalFerrai patch set |
+
+## Containers (`--container`)
+
+`--container <token>` chooses only the **envelope**; `--type` still decides content and layout, and
+all seven tokens are valid with every `--type` (e.g. `--type patch --container zip` writes the CF
+patch-set layout in a `.zip`). Detection is case-insensitive; output casing is exact.
+
+| token | suffix | on-disk format |
+| --- | --- | --- |
+| `exmodz` | `.EXMODZ` | zip |
+| `zip` | `.zip` | zip |
+| `patchzip` | `.patch.zip` | zip |
+| `modpackz` | `.MODPACKZ` | zip |
+| `patch7z` | `.patch.7z` | 7z |
+| `modpack7z` | `.MODPACK7z` | 7z |
+| `7z` | `.7z` | 7z |
+
+Defaults: `exmod` → `exmodz`; `patch` → `patchzip`; `none`/`minimal`/`mixed` → `modpackz`.
+7z write/read requires 7-Zip: a missing tool makes `imc pack` exit `3` naming `imc setup 7zip`, and
+extraction reports an error naming `imc setup 7zip`; it never silently falls back to zip.
+The containers are also `modinfo.json` `files` keys and archive suffixes everywhere (see below).
+
+**One channel per type (D18).** No container carries another type's channel: merged
+`data/**/*.json` dumps ship only with `--with-data`, `*_Script.txt` exists only inside `mixed`'s
+`_imc/`, root `*.patch`/`mod.info` only in `patch`, `_imc/` and `.modpack.json` only in
+`mixed`/`minimal`. A root `*.EXMOD` is always replaced by the container identity, never shipped.
+The planner (`planPackContainer()`) filters by these rules; it never copies the content root and
+adds to it.
+
+**Scripts are baked, never shipped (D19).** IMM does not execute laanp scripts, so every type but
+`mixed` bakes the script effect into rows/patches and strips the file. There is **no constituent
+eligibility gate** for `pack` (D13): a script or CrystalFerrai mod packs like any other, unlike the
+repack `exmod` gate that refuses such constituents.
+
+## Delta generation (the only new logic)
+
+- `exmod` rows are regenerated: each merged table (sorted by relative path) is run through
+  `convertTableExmodTarget({force: false})` against `readBaseTableText(gameDataDir, rel)`, then
+  `buildExmodDocument(identity, plans)` writes `Extracted Mods/<name>.EXMOD`. Constituent specs are
+  never copied. `unchanged` adds nothing.
+- `patch` reuses the normal `--recoverable patch` pass (forced by `packMode = 'patch'`, even for one
+  mod): `diffTable`/`planTablePatch`/`verifyTablePatch` for tables, `diffAssetJson`/`planActorPatch`/
+  `verifyActorJson` for captured game pairs.
+- **An inexpressible table is exit `3` (D21), never a silent drop**: the message names the table, its
+  reason and the alternatives (`--with-data`, `--type mixed`, `--type patch`). With `--with-data` the
+  merged dump ships instead, is listed in `delta.payloadOnly`, and a warning is printed.
+- `none` carries no table data at all: a merge that touched tables refuses (exit `3`) unless
+  `--with-data` (D23).
+
+## Identity and `--name`
+
+`--name <base>` renames the container **and** the inner identity (D4): the `exmod` payload root,
+`Extracted Mods/<name>.EXMOD`, `mod.info`, and the recipe's `pack.base`. The container stem and the
+inner `fileName` sanitize spaces to `_`; the display name keeps the resolved base. Placeholders:
+`<week>` (the `--week`/cached content week), `<version>` (source spec version, or `1.0` for a merge),
+`<name>`/`<basename>` (the default base), `<ext>` (empty). This is `resolveNamedBase()` in
+`app/commands/deploy.ts`, the same resolver deploy's `--name` uses.
+
+Default base (`packDefaultBase()`): merged = the merged pack base (`IMC_Merged_Mod`, or the
+`--out <file>` base); one mod = the mod's own name. `pack` forces the merged artifact set for a
+single mod too (recipe/ledger/`_imc/` staging), so a single-mod container never leaks the source
+spec or script into the payload (D24). The merged readme and the "Merged *.EXMOD written" log stay
+2+-mod-only.
+
+## `--id`, `type` and the owner ladder
+
+`--id <value>` sets the owner-qualified id written to the `.EXMOD` header and `mod.info`; it is
+independent of `--name` (which stays the container/payload-root base). Grammar: `owner/name` = both,
+`owner/` = owner only (name derived), bare `name` = name only. Owner ladder: explicit `--id` >
+env `IMC_MOD_ID_OWNER` > config `mod_id_owner` (default `null`) > OS user > `imc-convert`. An id that
+already carries an owner is preserved verbatim; `--id` only replaces the name when no owner is given.
+`--id` is refused (exit `1`) on every command except repack, `pack` and `convert`.
+
+The `patch` info-only `<name>.EXMOD` gains `type: "patch"` immediately after `version` (the merged
+repack spec does the same for its effective mode). The `exmod` spec and every `convert` spec stay
+type-less. See [generated mod identity](imc-mod-identity.md).
+
+Every container build also bumps the spec `version` `+<n>` build counter and writes a version-keyed
+`changed` entry after `type`, continuing from the spec the previous build left in
+`repack_build/<build>`. A plain repack has no pack identity, so its bump is prompt-only. See
+[version build counter](imc-mod-identity.md#version-build-counter-and-changed-02172).
+
+`imageURL` and `readmeURL` from the single source spec are copied into the generated info-only or
+delta `.EXMOD` right after `description` (before `Level2`) when non-empty; absent fields are omitted
+and merged identities do not carry them. See
+[source display URLs](imc-mod-identity.md#source-display-urls-02189).
+
+## `--out`
+
+- **Trailing `\` or `/` = directory** (created when missing): the file is
+  `<identity.fileName><selected-container-ext>`. The default is `packed_dir` (config key, relative
+  under `app_temp_dir`, default `<app_temp_dir>\packed`). Repacked `.pak` files keep using
+  `pak_output_dir`.
+- **Everything else = a file**, kept verbatim. The container extension is appended only when the
+  basename has no non-empty extension (trailing dots are stripped first), e.g. `--out D:\dist` writes
+  `D:\dist.MODPACKZ` (for `modpackz`) and `--out out\name.` writes `out\name.MODPACKZ`.
+  ⚠️ Behaviour change accepted 2026-12-16: directories now require a trailing separator; a bare
+  `--out D:\dist` is a file, not a directory.
+- An explicit file extension that disagrees with `containerType` is allowed: the file is written
+  verbatim and a warning is printed (text mode) and collected in `--json.warnings[]`.
+- A re-run overwrites the container (update semantics, like a repack).
+
+## Refusals and exits
+
+Usage errors (exit `1`): missing/invalid `--type`, invalid `--container`, `--recoverable`,
+`--recover-data-only`, `--deploy`, `--data <dir>` (the game-data override; `--with-data` is the dump
+flag), the deploy-only flags (`--target`, `--compress`, `--withpath`, `--readme`, `--secure`), and
+`--container` outside `pack`. `--edit`/`--editid`, `--modlist`/stdin and the merge-safety flags
+(`--force`, `--force-uassets`, `--force-reorder`, `--merge-uassets`) are supported.
+
+Exit `3`: merge failure, inexpressible table without `--with-data`, `none` with table changes, a
+duplicate container entry (case-insensitive, e.g. a payload folder vs the manifest folder), an
+archive-write failure, and a 7z container when 7-Zip is missing (names `imc setup 7zip`). Exit `0`:
+container written.
+
+## `--json`
+
+```json
+{ "ok": true, "type": "exmod", "containerType": "exmodz", "name": "IMC_Merged_Mod",
+  "container": "<abs path>", "ext": ".EXMODZ", "entries": 42, "bytes": 12345,
+  "withData": false, "week": "260", "mods": ["A", "B"],
+  "delta": { "rows": 12, "patches": 0, "dumps": 0, "payloadOnly": [] },
+  "warnings": [] }
+```
+
+`containerType` is the selected container token; `ext` is the **actual output extension** (the
+container extension for a directory target; the explicit file's own extension — or the appended
+container extension — for a file target). `delta` is `{rows, patches, dumps, payloadOnly[]}` for
+`exmod`/`patch` and `null` for `mixed`/`minimal`/`none`. A failure keeps `ok:false`,
+`container:null`, `type` and the warnings, plus `error` (the shared exit-document patch). The repack
+`pak` document is never emitted on this path.
+
+## Archive-kind table and archive surfaces
+
+`app/mods/mod_files.ts` holds the ONE archive-kind table (`ArchiveKind {token, suffix, format}`):
+`PACK_CONTAINER_KINDS` (the seven pack containers) plus input-only `pak`/`.pak` and `exmod`/`.EXMOD`
+make `ARCHIVE_KINDS`. `archiveKindForPath()` does case-insensitive **longest-suffix** matching (so
+`.patch.zip` is not `.zip` and `.patch.7z` is not `.7z`); `stripArchiveSuffix()` removes the longest
+recognized suffix; `isArchiveFileName()` tests membership. Everything derives from this table:
+`ARCHIVE_PROBE_EXTS`, `ARCHIVE_SUFFIX_RE`, the `pickModFile()` key ladder
+(`exmodz > zip > modpackz > patchzip > patch7z > modpack7z > 7z > exmod > pak > nexus > any other
+archive-looking key > legacy flat file`), `mirPayloadExt()`, `lrp` folder/file scanning, operand
+id/base-name stripping, download URL kind detection, verification (`PK` for zip, `37 7A BC AF 27 1C`
+for 7z), extraction routing, embedded-archive discovery, pin candidates, merged-download detection,
+the GitHub release asset filter, deploy archive probing, dependency/mod match stripping and the help
+`<mod>` variations. `imc unpack`, `imc mods extract` and a repack (the file itself, or its unpacked
+tree) all work for every container.
+
+`writeZipArchive()` owns the single writer ladder: zip uses 7z `-tzip` → Info-ZIP `zip -@` → bsdtar
+`--format=zip`; `format: '7z'` uses only 7z `-t7z` and fails naming `imc setup 7zip` when 7-Zip is
+absent. Invariants: the stale archive is removed before every rung, success is exit `<= 1` **and** a
+non-empty file, the file list goes to the tool's stdin (never a shell string), and `bsdtar -a` is
+never used (it keys the format off the extension). Extraction routes 7z containers through the 7-Zip
+rung only (`only7z`), never a zip fallback.
+
+## Code map
+
+- `app/commands/pack.ts` - grammar only: `PACK_TYPES`, `PackType`, `parsePackType()`,
+  `PACK_CONTAINERS`, `PackContainer`, `parsePackContainer()`, `defaultPackContainer()`,
+  `packContainerExt()`, `packContainerFormat()`,
+  `packOutLooksLikeFile()`/`packOutHasExt()`/`packOutFileName()`/`packOutExtMismatch()`,
+  `packDefaultBase()`, `packCommandProblem()`. Never imports `main.ts`.
+- `app/mods/mod_files.ts` — the ONE archive-kind table and every derived archive surface (probe
+  ladder, suffix regex, `pickModFile()` ladder, kind/suffix helpers).
+- `app/asset/pack_container.ts` — planner/writer/delta: `planPackContainer()`, `writePackContainer()`,
+  `planExmodDeltas()`, `packInfoSpec()`, `collectContentFiles()`. `writePackContainer()` stages the
+  whole plan into a throwaway `imc-pack-*` dir under the OS temp dir — hardlink when possible, copy
+  otherwise, in-memory bytes for generated files — and hands that dir to `writeZipArchive()` as its
+  `cwd`, so no source tree is written to and the archive's entry names come from the stage root. The
+  stage is removed in a `finally`; an empty plan throws, and a failed write never leaves a partial
+  archive because the writer removes the target before each rung.
+- `app/commands/pack.ts` — `runPackCommand()`/`resolvePackBaseName()`/`buildPackIdentity()` (the
+  identity helpers moved here in rework phase 5c).
+- `app/commands/repack.ts` — `runRepackCommand()`: the `PackTarget` seam (container tail, the
+  `.MODPACKZ` surface) shared with the bare repack.
+- `app/platform/mcp_server.ts` — typed tool `imc_pack_container` (separate from `imc_pack`, which
+  stays the repack path); `type` is required in the schema and `container` accepts the seven tokens.
+
+## Tests and probes
+
+- `tests/test_pack_container.mjs` — planner matrix, container grammar/defaults/extensions/formats,
+  `--out` naming + mismatch warning, archive-kind helpers, `mirPayloadExt`/`resolveMirDoc` keys,
+  7z/zip verification magic, `planExmodDeltas` (converted / unchanged / refused).
+- `tests/test_pick_mod_file.mjs` — the new `pickModFile()` key ladder.
+- `tests/probe_pack_command_e2e.mjs` — every type, `--with-data`, `none` refusals, `--name` +
+  placeholders, `--out` dir/file matrix (trailing separator, dotless append, wrong-ext warning),
+  grammar/`--container` refusals, all seven container envelopes (suffix, `containerType`/`ext`,
+  magic bytes, 7z unpack, type/container crossing), `.MODPACKZ` unpack→repack, merged `exmod` deltas.
+- `tests/test_zip_backends.mjs` V20/V21 — `.MODPACKZ` write/re-extract, `only7z` chain and `-t7z`
+  writer; `tests/test_repo_parsers.mjs` L-series — `lrp` new container keys; `tests/test_mcp_server.mjs`
+  — `imc_pack_container` argv vectors; help/golden probes pin the usage rows.
+
+## Links
+
+[pack flow](imc-pack-flow.md) · [scripts and CF](imc-scripts-and-cf.md) ·
+[repackability](imc-repackability.md) · [deploy](imc-deploy.md) · [terminology](imc-terminology.md) ·
+[MCP server](imc-mcp-server.md)
