@@ -12,7 +12,8 @@ troubleshooting see [`FAQ.README.md`](FAQ.README.md).
 
 > **There is no `imc download`, `imc search` or `imc extract`.**
 > Those actions live under `imc mods ...`: `imc mods download`, `imc mods "<term>"`,
-> `imc mods extract`. `imc unpack` is the raw pak extractor, not the mod-manager extract.
+> `imc mods extract`. `imc unpack` is the raw extractor for inspecting a mod's original content, not
+> the mod-manager extract (`imc mods extract` gives you the mod imc packs/repacks from).
 
 Contents:
 
@@ -50,8 +51,8 @@ imc setup repak --force         # remove and re-download the pinned repak (recov
                                 # --check and --force are separate runs (combining them is refused)
 imc setup uassetapi             # report the cooked-asset backend this build has (no install; also an informational step in setup all; --ue5 builds include UE5 support)
 imc setup unrealpak             # fallback pak tool (primary when pak_tool="unrealpak")
-imc setup data                  # prepare the game-data cache
-imc setup data --force          # re-extract/overwrite the cached game data
+imc setup data                  # prepare the game-data cache (leaves a full dump unless a current one exists)
+imc setup data --force          # recovery: ALWAYS unpack the complete game data (direct mode bypassed)
 imc setup specs                 # write the EXMOD specification to the temp dir
 imc setup registry.json         # write a demo local registry at the selected config base
 imc setup repos                 # update the repo source snapshots
@@ -65,6 +66,34 @@ imc setup duckcli               # print Cyberduck CLI (duck) instructions (never
 
 `setup migrate` also writes missing `.modinfo.json` sidecars. `setup mergeoptions` registers its
 generated `mergeoptions_repo.json` in the local registry, so the options list like any other mod.
+
+The local registry (`registry.json`) takes repo URLs with a type. A plain folder is a repo too
+(`lrp` = Local Repository Path), and two placeholders keep the file portable:
+
+```json
+{ "schemaVersion": 1,
+  "repos": [
+    { "url": "https://github.com/DonovanMods/Icarus-Mods", "type": "mij" },
+    { "url": "<imc:converted>", "type": "lrp" },
+    { "url": "<imc:packed>",    "type": "lrp" }
+  ] }
+```
+
+`<imc:KEY>` is a config `*_dir` key (`<imc:downloads>` = `downloads_dir`, `app_temp` = the temp
+root); `<env:NAME>` is an environment variable. Both work inside a longer URL and a missing value
+skips that entry with a warning. A relative path anchors on the folder `registry.json` lives in.
+
+The file is picked up by the default `lrf` entry in `config.registries`:
+
+```json
+{ "registries": [
+  { "type": "lrf", "url": "./registry.json", "name": "Local Registry File" }
+] }
+```
+
+`config.registries` is an ordered array of `{type, url, name}` entries (multiple entries per type
+allowed; array order is setup/display order). A store value replaces the bundled list wholesale, so
+add/remove/reorder entries to control which sources are active; `[]` disables every registry.
 
 To cook assets for a UE5 game build, select the embedded UAssetAPI backend for one run (a JSON
 overlay, never persisted). Nothing needs installing. Compiled release builds omit the embedded
@@ -88,10 +117,12 @@ imc week                   # current content update week, e.g. 260 (bare integer
 imc week --json            # {"week": "260"} (string)
 imc status                 # offline verdict: needs a repack? needs a deploy? + engine/pak fingerprint
 imc status --json          # {week, game, engine, extracted, pak, deployed, needsRepack, needsDeploy, assetBackend}
-imc repos                  # where mod info comes from
-imc repos --json           # {repos:[{url,type,typetitle}], total}
-imc data                   # cached game-data builds, their weeks and build ids
-imc data --json            # {week, update:{check,...}, data:[...]}
+imc repos                  # where mod info comes from: url | repoType | registry
+imc repos -s               # only the repo URLs, one per line (plain; not with --json)
+imc repos --json           # {repos:[{url,type,typetitle,registries}], total}
+imc mods olympus           # also searches local folders registered as `lrp` (converted/packed)
+imc data                   # cached game-data builds (weeks/build ids) + the depot section
+imc data --json            # {week, update:{check,...}, data:[...], depots:[...]}
 imc data --fresh           # also refetch the steamcmd game-update check
 imc game updates           # installed vs available build (game + dedicated server)
 imc game updates --json    # {week, cacheDir, cacheBuildIds, engine, apps:[...]}
@@ -101,6 +132,7 @@ imc -h                     # CLI help: the command surface (one screen)
 # AI help session (distinct from `imc -h`): write a path-aware prompt and pause.
 # Press `e` to launch a configured AI; any other key closes the session.
 imc help                   # alias: imc ai
+imc help "why does my pack crash on load?"   # optional question: the AI answers it first
 imc help --no-wait         # write prompt.<id> + prompt_data.json.<id>, then exit (no pause/AI)
 imc help --json            # one session document; implies --no-wait
 imc help --prompts         # prompt catalog: each prompt's purpose, placeholders, text + override files
@@ -120,7 +152,9 @@ app, including `wiki/index.md`) and the GitHub URLs otherwise; it never inlines 
 the AI to read `FAQ.README.md` first. `imc help --json` reports the source actually used per
 document under `docs.*.source` (`local` or `url`). Every prompt is a template in the packaged
 `prompts.json`; a Config-Location `prompts.json` overrides it, and `imc help --prompts` documents
-the placeholders.
+the placeholders. The prompt always adds the resolved `Icarus.log` paths (client/server install
+and the UE per-user default, plus the newest backups) so the AI can diagnose a crash or two mods
+fighting over the same rows; `.logs` in the JSON document lists them.
 
 `imc config` is the authority for paths. The defaults used below are:
 
@@ -131,7 +165,8 @@ the placeholders.
 | extracted mods | `<app_temp_dir>\extracted` |
 | game-data cache | `<app_temp_dir>\game_data\<buildid>` |
 | `--edit` handshake files | `<app_temp_dir>\edits` |
-| convert output | `<app_temp_dir>\convert\<modname>` |
+| converted mods | `<app_temp_dir>\converted\<modname>` |
+| packed containers | `<app_temp_dir>\packed` |
 | repacked paks | `<app_temp_dir>\repacked` |
 | game mods dir | `<icarus_content_path>\Paks\mods` |
 
@@ -164,14 +199,16 @@ imc mods
 imc mods --json
 imc mods --files                # also list every downloadable container of each mod
 
-# fuzzy search by name, author, id or /regex/
+# fuzzy search by name/author, plus field: filters, exact id: (glob with *) and /regex/
 imc mods "teleporter"
 imc mods "laanp"
 imc mods "name:/teleport/i"
+imc mods "id:olympus*"                      # id: is EXACT; "*" is an anchored glob over the id
+imc mods "modinfo:*272*"                    # "*" works in EVERY filter value (anchored glob)
 imc mods -f "author:Jimk72" -f "week:260"   # ANDed filters, no search term needed
 imc mods "cave" -f "name,readme:cave"       # comma = OR inside one filter
-imc mods -f "registry:NMR"                  # only the NexusMods source (name/type both work)
-imc mods "teleporter" -f "registry:mij"     # only GitHub ModInfo sources
+imc mods -f "registry:nmr"                  # the NexusMods list source (id or title)
+imc mods "teleporter" -f "repotype:ModInfo" # GitHub ModInfo repositories (parser id or title)
 imc mods "SalJam55/SalJam_SuperTeslaCoil" --readme  # the mod's own readmeURL section
 
 # download by name, stable id, per-file id or URL
@@ -185,6 +222,11 @@ imc mods download "imc://download/Some_Mod"                  # the setup imc-han
 # fetch one exact GitHub release asset (instead of the rolling file URL)
 imc mods download "SalJam_Workshop_Deployables@asset:123456789"
 imc mods download "SomeMod@release:IcarusExmodz"
+
+# filter by version (trailing, must come last): exact, glob, or ^ = that version and above
+imc mods search "SomeMod@2.2"
+imc mods download "SomeMod@2.*"
+imc mods update "SomeMod@^2.2"
 
 # a downloaded modpack/merged mod asks once (interactive): deploy it now? [y/N]
 # non-interactive runs only print: imc deploy "<archive>"
@@ -201,7 +243,7 @@ imc mods extract Jimk_Teleporter laanp-RealLevels --json  # NDJSON: one record p
 imc mods extract "D:\mods\MyOwnMod.zip" --out D:\work\extracted
 imc mods extract "https://example.com/mods/SomeMod.EXMODZ"
 
-# no names = list extracted mods (marks locally patched ones with "-<n>")
+# no names = list extracted mods (marks locally patched ones with a "+<n>" build counter)
 imc mods extract
 imc mods extract --json
 
@@ -211,8 +253,8 @@ imc mods meta "Jimk_Teleporter" --force
 imc mods meta --json
 ```
 
-`imc mods extract` unpacks the mod-manager way (`.EXMODZ`, `.pak`, bundles). Use `imc unpack <mod>`
-only when you want the raw pak contents:
+`imc mods extract` unpacks the mod-manager way (`.EXMODZ`, `.MODPACKZ`, `.pak`, bundles) into the
+`extracted_dir` layout a repack uses. Use `imc unpack <mod>` only to inspect the raw contents:
 
 ```powershell
 imc unpack Jimk_Teleporter --out D:\work\teleporter-raw
@@ -227,7 +269,7 @@ success. A bare archive name is looked up in the downloads dir; a path or URL is
 ```powershell
 imc mods update                 # compare installed mods with the repos (header = repo id)
 imc mods update --names         # same, with the human mod name as the header
-imc mods update --simple        # only mods with an update/warning
+imc mods update --simple        # only mods with an update/warning (same: -s)
 imc mods update --json          # full compare document
 imc mods update --json --simple # same document, filtered to updates/warnings
 imc mods update all             # re-download every mod with an update
@@ -246,16 +288,20 @@ imc mods unpin SalJam_Workshop_Deployables  # restores files moved by a permanen
 ```
 
 `mods update all` re-downloads archives into the downloads store; it does **not** re-extract them.
-Follow it with `imc mods extract <updated names>` before repacking. `--simple` is only valid on the
-bare `mods update`; `--names` works on bare update and on `all`/`"*"` (never on a named-only update).
+Follow it with `imc mods extract <updated names>` before repacking. `--simple`/`-s` is only valid on the
+bare `mods update`, a mods listing (where it hides the `file:`/`modinfo:`/`repo:` columns) or the
+repo list (`imc repos` / `imc mods list`, where it prints only the URLs);
+`--names` works on bare update and on `all`/`"*"` (never on a named-only update).
 Pinned mods are skipped and reported under `updateAll.pinned` / `updateAll.pinnedMods`.
 
 ## 3. Convert a whole-file mod
 
 `imc convert` is for mods that ship **whole table dumps** or a changed cooked asset pair. It reads
 the mod's own files, diffs them against a provable game-data base, and writes the smallest faithful
-`.patch` (default) or table-only `.EXMOD`. Anything it cannot prove is refused with the first
-difference — it never guesses.
+EXMOD-compatible mod (the default `--format auto`) or CrystalFerrai `.patch` folder. The output is a
+complete mod: `UI/`, cooked assets, config JSON and every other file the delta does not replace is
+copied along verbatim. A table it cannot prove is refused with the first difference - it never
+guesses.
 
 `laanp-RealLevels` is a real example that converts cleanly (it ships a full
 `D_CharacterGrowth.json` dump):
@@ -266,74 +312,139 @@ imc convert laanp-RealLevels --week 260
 
 # same thing with a chosen output folder
 imc convert laanp-RealLevels --week 260 --out D:\work\RealLevels-patch
+
+# owner-qualified identity for the emitted EXMOD / mod.info (id defaults to the derived name)
+imc convert laanp-RealLevels --week 260 --id "myteam/RealLevels"
 ```
 
-With no `--out`, the result lands in `<app_temp_dir>\convert\laanp-RealLevels` together with
-`convert-report.md`. The report names every target and every refusal.
+With no `--out`, the result lands in `<app_temp_dir>\converted\laanp-RealLevels` (the `converted_dir`
+config key) together with `convert-report.md`. The report names every target and every refusal.
 
 ### Choosing the game-data base
 
 Highest priority first:
 
 ```powershell
-# a cached content week (uses <app_temp_dir>\game_data\<buildid>)
+# an already-present depot (listing number from `imc data`/the printed listing, or a folder)
+imc convert laanp-RealLevels --depot 1
+imc convert laanp-RealLevels --depot "C:\steamcmd\steamapps\content\app_1149460\depot_1149461"
+
+# a cached content week (depot_w<n>[-k] first, then <app_temp_dir>\game_data\<buildid>)
 imc convert laanp-RealLevels --week 260
 
-# an explicit unpacked game-data folder (trusted as given)
-imc convert laanp-RealLevels --base E:\game_data\26861028
-
-# an already-downloaded Steam depot (folder or data.pak)
-imc convert laanp-RealLevels --depot "C:\steamcmd\steamapps\content\app_1149460\depot_1149461" --week 260
-
-# let imc run steamcmd for the exact build (needs an interactive terminal)
+# let imc run steamcmd for the exact build (needs an interactive terminal; kept in depots_dir)
 imc convert laanp-RealLevels --manifest 1234567890123456789 --steam-user yourname
 
-# refresh/prepare the cache first, then convert
-imc convert laanp-RealLevels --fresh --week 260
+# prepare/refresh the installed cache first (--fresh stays in direct mode: marker + needed tables)
+imc convert laanp-RealLevels --fresh
+
+# no flag at all: the installed build is the base (unproven -> forward diff)
+imc convert laanp-RealLevels
 ```
 
-If the mod declares a week (in its `.EXMOD`/`mod.info`), omit `--week` and the matching cached
-build is used. If the declared week is not cached, `imc data` shows what is available; download the
-exact build with `--manifest` (or download it yourself and pass `--depot`).
+`--depot` wins over every cache; `--week` and `--depot` are mutually exclusive. If the mod declares a
+week that is not cached, `imc data` shows what is available; the run prints a loud warning and uses
+the installed build, or download the exact build with `--manifest` (or download it yourself and pass
+`--depot`). `imc setup data --week <n>` unpacks a stored depot's tables into the data cache first.
 
-`--force` is the only fallback: it uses the newest cache and marks the affected targets
-**INCOMPLETE** in the report. It never invents values.
+### Author intent vs two-way (`--diff`)
 
-### Re-check, add mod.info, or emit an EXMOD
+A base is **proven** when it is an explicit `--depot`/`--manifest`, or its week matches the mod's
+declared week. The default `auto` uses the historical two-way diff only for a proven base and the
+author-intent `forward` diff otherwise:
+
+```powershell
+# default auto: 2way for a proven base, forward for the installed/unmatched one
+imc convert laanp-RealLevels --week 260
+
+# force author intent: never remove a base-only row/field, emit nested leaf ops,
+# and if the mod ships an .EXMOD emit only the rows that spec names
+imc convert laanp-RealLevels --week 260 --diff forward
+
+# force the historical two-way diff: whole-field ops and row removals
+imc convert laanp-RealLevels --week 260 --diff 2way
+```
+
+`forward` is the safe default for an old whole-table dump: new game rows/keys the dump predates are
+kept, so the conversion cannot delete content the author never saw. `convert-report.md` and `--json`
+record the resolved policy as `diff`.
+
+`--fresh` prepares/refreshes the installed cache; it is ignored when `--depot` supplies the base. In
+the default direct mode that cache is a marker plus only the tables already needed (extracted from
+`data.pak` on demand), not a full dump. For a full dump run a plain `imc setup data` (a current dump
+is reused, otherwise every table is unpacked), or `imc setup data --force` (always re-dumps, even in
+direct mode), or set `use_data_directly=false` and run `imc setup data`, or pass an unpacked
+`Data\data.pak` tree with `--depot`. A `--depot` root with `data.pak` also matches the asset half;
+a table-only base warns once that assets fall back to the installed game paks.
+
+`--force` never selects a base and never invents values: it only lets a run continue through clashes
+(skipped + warning).
+
+### Re-check or emit an EXMOD
 
 ```powershell
 # re-run the self-check on an existing converted folder; writes nothing
-imc convert laanp-RealLevels --week 260 --verify D:\work\RealLevels-patch
+imc convert laanp-RealLevels --week 260 --verify D:\work\RealLevels
 
-# synthesize an opt-in mod.info next to the patch (never overwrites an existing one)
-imc convert laanp-RealLevels --week 260 --modinfo
+# the default auto: a real EXMOD mod when every table is expressible, else the flat
+# CrystalFerrai folder (mod.info + *.patch + info-only <mod>.EXMOD; never overwritten)
+imc convert laanp-RealLevels --week 260 --out D:\work\RealLevels
 
-# table-only EXMOD instead of a CrystalFerrai patch (refuses removals)
+# force the flat CrystalFerrai folder (an asset without a faithful Actor delta is
+# copied verbatim instead of refused)
+imc convert laanp-RealLevels --week 260 --format patch --out D:\work\RealLevels-patch
+
+# always EXMOD instead of a CrystalFerrai patch (never a mod.info; assets ride along as
+# payload; refuses only the removals a --diff 2way diff would emit)
 imc convert laanp-RealLevels --week 260 --format exmod --out D:\work\RealLevels-exmod
+
+# explicit --format auto: identical to the default (all-or-nothing, never a per-table mix)
+imc convert laanp-RealLevels --week 260 --format auto --out D:\work\RealLevels-auto
 
 # machine-readable report
 imc convert laanp-RealLevels --week 260 --json
 ```
 
-`--verify` exits `0` when everything verifies, `2` on a mismatch and `3` when the folder has no
-convertible output. `--json` keeps stdout to the JSON document; the report files still land in the
-output folder.
+A pure EXMOD-compatible `auto` run (or `--format exmod`) writes one `<mod>.EXMOD` per expanded source
+plus the payload (every non-table file, assets included); it never writes a `mod.info`. When a table
+needs a patch - a `2way` removal, a `Defaults` change or an unprovable table - `auto` switches the
+WHOLE table half to the flat patch folder: `mod.info`, one `Items__D_Items.patch` per target (the
+leading `data/` and the table `.json` are dropped; CF reads the document's `target`), and an
+info-only `<mod>.EXMOD` whose `Rows` is just `EndOfMod` - the patches carry the delta, so replaying
+the folder never applies a table twice. In both channels the source's own identity is carried into
+the `.EXMOD` header and `mod.info` (spec → `mod.info` → `.modinfo.json` sidecar → name), and every
+other file is copied verbatim; a table dump is never copied, because its delta replaces it.
 
-### Pause and fix the mod first (`--edit`)
+If the source mod ships its own `.EXMOD`, its `File_Items` names are the author's declared delta. In
+`--diff 2way` the run only warns (stderr, exit code unchanged) when the table diff disagrees with
+that spec - e.g. a whole-table dump made against an older build. In `forward` the spec filters the
+delta: rows it does not name are kept at the base value and named, rows it names that need no change
+are noted. Picking the mod's build with `--week`/`--depot` is still the best fix.
+
+`--verify` works for `patch`, `exmod` and `auto` output: it replays the tables and also checks every
+expected payload file is present byte-for-byte. It exits `0` when everything verifies, `2` on a
+mismatch (the message names the row, field or payload file) and `3` when the folder has no
+convertible output. `--json` keeps stdout to the JSON document; the report files still land in the
+output folder and each table target carries its `channel` (`exmod`/`patch`) under `--format auto`
+(the default); a carried file is flagged `copied: true`.
+
+### Review the converted output (`--edit`)
 
 ```powershell
 imc convert laanp-RealLevels --week 260 --edit
 ```
 
-The command pauses **before scanning**, so edits made during the pause are picked up. It writes a
-prompt and a small handshake protocol into `<app_temp_dir>\edits`:
+The conversion runs first; the command then pauses **after the output and `convert-report.md` are
+written**, so you (or the AI) review what was actually produced. The prompt carries the mod folder,
+the output folder, the report path and the per-target table. It writes a prompt and a small handshake
+protocol into `<app_temp_dir>\edits`:
 
 | file | meaning |
 | --- | --- |
-| `prompt.<id>` | the full prompt (mod folder, base, depot guidance) |
-| `prompt_data.json.<id>` | the same facts as JSON for tools |
-| `continue.<id>` | write it to continue; the file's text is printed as the change summary |
-| `cancel.<id>` | write it to abort; the file is kept for inspection |
+| `prompt.<id>` | the full prompt (mod + output folder, report path, targets, base, depot guidance) |
+| `prompt_data.json.<id>` | the same facts as JSON for tools (`output`, `targets`, `summary`) |
+| `continue.<id>` | write it to continue; the file's text is printed as the review summary |
+| `cancel.<id>` | write it to stop the review; the converted output is kept and the exit code is unchanged |
 
 With no `--editid`, `<id>` is a random 12-hex id printed by the command. Pin it when an external
 watcher needs to know the name up front:
@@ -341,16 +452,19 @@ watcher needs to know the name up front:
 ```powershell
 imc convert laanp-RealLevels --week 260 --edit --editid 0123456789ab
 # from the folder that contains imc (default app_temp_dir), write the continue file:
-Set-Content ".\.temp\edits\continue.0123456789ab" "raised the level cap"
+Set-Content ".\.temp\edits\continue.0123456789ab" "checked: only RealLevels rows in the output"
 ```
 
 If `app_temp_dir` / `edits_dir` is overridden, use the path printed by `imc config`.
 
-In an interactive terminal `e` launches a configured AI harness, `s` re-shows a hidden prompt, and
-ESC/Ctrl+C cancels. The same pause is available for repacking (`imc <mod> --edit`). The prompt is
-the `convert.prompt` template (repack: `pack.prompt`) in the packaged `prompts.json`; a user
-`prompts.json` in a Config-Location overrides it. `imc help --prompts` prints every prompt key,
-purpose and placeholder, and the AI help prompt explains this edit handoff.
+Editing the source mod during this pause does **not** re-convert it (the files are already written).
+To change the output, edit it and prove it with `imc convert <mod> --verify <outDir>`, or fix the
+source and run `imc convert` again. In an interactive terminal `e` launches a configured AI harness,
+`s` re-shows a hidden prompt, and ESC/Ctrl+C cancels (the output is kept). The repack pause
+(`imc <mod> --edit`) is separate and still runs before the merge. The prompt is the `convert.prompt`
+template (repack: `pack.prompt`) in the packaged `prompts.json`; a user `prompts.json` in a
+Config-Location overrides it. `imc help --prompts` prints every prompt key, purpose and placeholder,
+and the AI help prompt explains this edit handoff.
 
 ## 4. Pack, merge, deploy
 
@@ -379,6 +493,11 @@ imc Jimk_Teleporter --data E:\game_data\26861028 --deploy
 A bare `--week` uses the release-aware current content week for the deploy subfolder (`w<week>`).
 `--data` swaps the game-data folder for this run (useful when testing against another build).
 
+Pack/merge output is structured into `[Mod  x/N] [ACTION]` and `[Pack] [ACTION]` lines with
+indented continuation lines (`[SCRIPT]`, `[DATA]`, `[INFO]`, `[MODS]`). Colors appear only on an
+interactive terminal (or with `FORCE_COLOR`); captured output is plain, and the plain layout is
+identical with or without color.
+
 Merge several mods into one pak (default name `IMC_Merged_Mod_P.pak`):
 
 ```powershell
@@ -391,6 +510,28 @@ Merge overlapping cooked assets instead of aborting (complete-or-refuse per asse
 ```powershell
 imc ModA ModB --merge-uassets --deploy
 ```
+
+Pick the merge output mode with `--recoverable [mode]` (bare = auto; default is `minimal`):
+
+```powershell
+imc ModA ModB --recoverable exmod --out D:\work\IMC_Merged_Mod_P.pak  # merged rows + per-mod EXMOD rows
+imc ModA ModB --recoverable mixed --out D:\work\IMC_Merged_Mod_P.pak  # full self-contained folders
+imc ModA ModB --recoverable patch --out D:\work\IMC_Merged_Mod_P.pak  # + flat CF .patch set at the root
+imc D:\work\IMC_Merged_Mod_P.pak --out D:\work\IMC_Merged_Mod_repack_P.pak  # adopts the input mode
+imc D:\work\IMC_Merged_Mod_P.pak --recover-data-only --out D:\work\rows_P.pak  # rows-only replay
+```
+
+A default (`minimal`) merge re-resolves the mods from the store at repack time. `exmod` ships the
+merged rows plus each constituent's shipped EXMOD rows under `_imc/`; `mixed` ships full
+self-contained per-mod folders (spec/script/patch/payload) and rebuilds fully offline. `patch`
+(explicit only) keeps the working merged pak and writes a flat CrystalFerrai patch set at the content
+root - one `.patch` per changed table/asset, `mod.info`, an info-only merged spec, no `_imc/` - which
+CF replays from a folder (the in-pak documents are inert, so nothing double-applies). `--recoverable
+false` (or `none`) writes no recipe at all (the IMM-identical build). Tables that only exist as baked
+payload are warned at pack time and marked `baked` in the recipe (see the `imc convert <mod>` hint).
+With `mixed` the payload copy rides along in `_imc/`, so an offline repack reproduces it as-is (not
+re-derived from the game dump); with `exmod` (no payload folder) such a table cannot be rebuilt
+offline. See `COMMANDS.README.md` → *Merged output modes*.
 
 Each later mod's `.uasset`/`.uexp` pair is diffed against the game base like `imc convert` does,
 then stacked on the earlier asset in the build tree. Disjoint CDO properties and SCS components
@@ -458,23 +599,78 @@ means the configured game mods folder. `--compress [7z|zip]` bundles the pak + r
 (`IMC_Merged_Mod_P.pak` → `IMC_Merged_Mod.7z`). `--withpath` (compress only) nests the payload
 under `Icarus\Content\Paks\mods\` inside the archive. `--name <base>` renames the uploaded
 pak/archive; `--readme [<template>]` also uploads the readme as a separate file (bare =
-`<basename>.md`). Both accept `<week>` and `<version>`; `--readme` also accepts `<name>`,
-`<basename>` and `<ext>`. Target output and JSON redact `user:pass@`. Exit codes: `0` all,
+`<basename>.md`). Both accept `<week>` and `<version>`; `--name` also `<name>`/`<basename>` (the
+default base, the same resolver as `imc pack --name`), and `--readme` also `<name>`, `<basename>`
+and `<ext>`. Target output and JSON redact `user:pass@`. Exit codes: `0` all,
 `1` none/usage, `2` partial. Non-native URL schemes (`s3:`, `b2:`, `azure:`, `smb:`, …) need
 Cyberduck CLI — `imc setup duckcli` prints how to get it.
 
+### Build a container instead of a pak (`imc pack`)
+
+`imc pack` runs the same merge and writes a distributable archive; `--type` is required and picks the
+serialization:
+
+```powershell
+imc pack Jimk_Teleporter --type exmod                  # Jimk_Teleporter.EXMODZ (IMM-native)
+imc pack Jimk_Teleporter --type mixed                  # Jimk_Teleporter.MODPACKZ (offline rebuild)
+imc pack ModA ModB --type minimal --out D:\dist\       # D:\dist\IMC_Merged_Mod.MODPACKZ (recipe only)
+imc pack ModA ModB --type patch --name "My Patch"      # My_Patch.patch.zip (CrystalFerrai set)
+imc pack Jimk_Teleporter --type none --with-data       # payload + merged table dumps
+imc pack ModA ModB --type exmod --out D:\dist\Merged.EXMODZ --json
+imc pack ModA ModB --type exmod --id "myteam/MergedMod"  # owner-qualified EXMOD/mod.info id
+imc pack ModA ModB --type mixed --container modpack7z  # IMC_Merged_Mod.MODPACK7z (needs 7-Zip; envelope-only)
+imc pack ModA --type exmod --container zip             # ModA.zip (same exmod layout, plain zip envelope)
+imc pack ModA --type patch --container patch7z --out D:\dist\ModA_patch.7z  # explicit file kept verbatim
+```
+
+- **`exmod`** (`.EXMODZ`): payload under `<name>/` plus `Extracted Mods/<name>.EXMOD`, whose rows are
+  regenerated by diffing the merged result against the current game base. Script/CF mods are fine —
+  their effect is baked into those rows.
+- **`mixed`** (`.MODPACKZ`): payload, the `.modpack.json` recipe and `_imc/<rank> <mod>/` rebuild
+  sources (the only type that carries `*_Script.txt`); a repack rebuilds it offline.
+- **`minimal`** (`.MODPACKZ`): payload + recipe (a repack re-resolves the mods from the store).
+- **`none`** (`.MODPACKZ`): payload only; refuses with exit `3` when the merge touched tables unless
+  `--with-data` ships the dumps.
+- **`patch`** (`.patch.zip`): CrystalFerrai `mod.info` + one `*.patch` per changed table/asset + an
+  info-only spec.
+- `--with-data` adds the merged `data/**/*.json` dumps for any type (the delta channel stays; IMM
+  ignores payload dumps while the manifest is present, so nothing applies twice).
+- A table the type cannot express (e.g. no game base, removed rows) aborts with exit `3` and names
+  it; `--with-data` ships the merged dump instead.
+- `--container <exmodz|zip|patchzip|modpackz|patch7z|modpack7z|7z>` picks only the envelope
+  (content/layout stays with `--type`); the suffixes are `.EXMODZ`, `.zip`, `.patch.zip`,
+  `.MODPACKZ`, `.patch.7z`, `.MODPACK7z`, `.7z`. Defaults stay `exmod` → `exmodz`, `patch` →
+  `patchzip`, `none`/`minimal`/`mixed` → `modpackz`. 7z envelopes require 7-Zip (`imc setup 7zip`) and
+  exit `3` when it is missing - never a silent zip fallback. The same tokens work as `modinfo.json`
+  `files` keys (including `mir` payloads and `lrp` folders).
+- `--name` renames the container **and** the inner identity (payload root, `Extracted Mods/<name>.EXMOD`,
+  `mod.info`, recipe base).
+- `--out` ending in `\` or `/` is a directory and gets `<name><container-ext>`; any other `--out` is a
+  file kept verbatim (the container extension is appended only when its basename has no extension; a
+  disagreeing extension warns). `D:\dist` without the trailing separator is therefore a FILE
+  `D:\dist.<ext>` - write `D:\dist\` for a directory.
+- `--id <owner>/<name>` (or `owner/`, or a bare `name`) sets the owner-qualified `id` written to the
+  `.EXMOD` header and `mod.info`, independent of `--name`. Owner ladder: `--id` > `IMC_MOD_ID_OWNER` >
+  config `mod_id_owner` > OS user > `imc-convert`. The `patch` info-only spec also states `type: "patch"`.
+- Zip envelopes (`.MODPACKZ`/`.EXMODZ`/`.zip`/`.patch.zip`) use the platform ZIP extractor; 7z
+  envelopes (`.patch.7z`/`.MODPACK7z`/`.7z`) use 7-Zip only and error naming `imc setup 7zip` when it
+  is missing. `imc unpack`, `imc mods extract` and repacking all accept every container kind.
+- Refused on `pack`: `--recoverable`, `--recover-data-only`, `--deploy`, `--data` and the deploy-only
+  flags. Need a `.pak`? Run `imc <mod> ...` without `pack`.
+
 ## 5. When something goes wrong
 
-- **`MOD WEEK UNKNOWN` / base mismatch** — pass `--week <n>`, `--base <dir>`,
-  `--depot <dir>` or `--manifest <id>`. `imc data` lists cached weeks; `imc week` prints
-  the current one. `--force` is a last resort and marks targets incomplete.
+- **`MOD WEEK UNKNOWN` / base mismatch** — pass `--week <n>`, `--depot <num|dir>` or
+  `--manifest <id>`. `imc data` lists cached weeks and depots; `imc week` prints the current one.
+  A mismatch only warns and a target is never marked `incomplete`; an unproven base runs `forward`
+  (base-only rows/fields kept), so pass `--diff 2way` if you really want removals.
 - **`REFUSED: not found in the game paks`** — the mod ships a *new* asset, not a changed
   version of an existing one. Convert only handles deltas of assets that already exist in
   the base; a new asset stays a payload file and must be packed as-is.
 - **Merge conflict** — disjoint table/asset deltas stack; two mods changing the same
   property or component abort. `--merge-uassets` merges cooked assets as Actor deltas, `--force`
   skips the clashing part, `--force-uassets` lets a later mod overwrite cooked asset binaries.
-  All are merged-only escape hatches.
+  All are merged-only escape hatches; config `merge_uassets=true` makes the first one the default.
 - **Nothing written** — convert refuses to create an output folder when it cannot prove a
   base (unless `--force`). Read `convert-report.md` for the per-target reason.
 - **A scheduled run found no mods** — `mods update` only sees downloaded mods that have a

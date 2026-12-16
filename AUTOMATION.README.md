@@ -56,12 +56,22 @@ pins under `updateAll.pinned` / `updateAll.pinnedMods`. `imc mods pin` / `imc mo
 interactive activity line). A non-empty stderr is not a failure signal; use the exit code. Expected
 user errors are one line on stderr with no stack; unexpected errors print `Main error:` plus a stack.
 
+**Color:** one gate covers every colored surface (the `--help` screen, the ` | ` mod-listing rows,
+the `mods update` compare table and the pack/merge log lines): `NO_COLOR` disables, `FORCE_COLOR`
+(any value except `0`/`false`) forces - even into a pipe - and otherwise only the interactive
+console gets ANSI. So a
+captured or redirected stdout is plain, `$out = imc mods 2>&1` stays parseable without stripping
+escape codes, and an explicit `FORCE_COLOR` is the supported way to keep color in a log. `--json`
+never carries ANSI. The `-s`/`--simple` listing flag is a text shortcut for the same reason:
+it hides the `file:`/`modinfo:`/`repo:` columns; JSON always carries every field (the pair is
+refused).
+
 **JSON:** every command accepts `--json`; stdout stays machine-only (warnings/progress on stderr).
 Multi-item commands (`mods download/extract/update <names>`) stream **NDJSON** — one object per
 finished item, then a final summary — so a consumer can act on each line as it arrives. `mods`
 list/search keep their streamed single array. `imc config --json` now includes the resolved
 `gameMods` and `permissiblePath` as top-level keys (the other directories stay relative config
-values), and pack/merge returns `{ok, pak, deployed, week, mods[], warnings[]}`, so the recipes no
+values), and pack/merge returns `{ok, pak, deployed, week, mods[], warnings[], modpack?}`, so the recipes no
 longer derive the output path. `imc status --json` is the offline repack/deploy verdict.
 
 **PowerShell JSON parsing:** pipe straight into `ConvertFrom-Json` and check `$LASTEXITCODE`.
@@ -76,6 +86,7 @@ context for a bug report.
 ```powershell
 imc help --no-wait                      # prompt.<id> + prompt_data.json.<id> under edits_dir
 imc help --json | ConvertFrom-Json      # session document; .promptFile points at the prompt
+imc help "why does my pack crash?" --json | ConvertFrom-Json   # .question + .logs files
 imc help --json --editid 0123456789ab   # fixed id for watchers/tests
 imc help --prompts --json | ConvertFrom-Json   # catalog: key/what/placeholders/text + loaded sources
 ```
@@ -83,6 +94,9 @@ imc help --prompts --json | ConvertFrom-Json   # catalog: key/what/placeholders/
 - Exit `0`; nothing pauses, no signal files are created and no AI is launched.
 - The prompt references the local docs (absolute paths, including `wiki/index.md`) when present,
   otherwise their GitHub URLs; `docs.*.source` in the document says which.
+- The optional question operand is echoed as `.question`; `.logs` carries `detected`, `note` and
+  `files[]` (kind, origin, path, exists, size, modified, backups) for the client and/or server
+  `Icarus.log` locations. `imc` never reads the log body.
 - `imc help --prompts` is the provenance surface: `sources[0]` is `"<packaged prompts.json>"` and
   every merged user file follows. Each catalog entry is `{key, what, placeholders, text}`.
 - `imc setup opencode` prints the harness instructions (a short status plus the instructions when a
@@ -100,7 +114,13 @@ imc help --prompts --json | ConvertFrom-Json   # catalog: key/what/placeholders/
   matches the pin, `3` when it is missing or differs. `--json` carries
   `{ok, target, check, installed, pinned, matches}`; `--force` re-downloads the pinned binary.
   `--check` and `--force` together are refused (exit `1`) - branch on the `--check` exit code and
-  run `--force` separately. `--force` is accepted by `setup data`/`all`/`repak` only.
+  run `--force` separately. `--force` is accepted by `setup data`/`all`/`repak` only. For
+  `setup data`/`all`, `--force` ALWAYS unpacks the complete game data, even with
+  `use_data_directly=true` (direct mode is bypassed): it is the recovery path for a missing,
+  truncated or corrupt cache - the folder is purged first, so exactly what `data.pak` ships
+  remains. A plain `imc setup data` after a game update already leaves a full dump (a marker is not
+  data); only `setup all`, pack auto-preparation and `imc convert --fresh` stay marker-only in
+  direct mode.
 - For the interactive variant, run `imc help` and press `e`; signal files (`continue.<id>` /
   `cancel.<id>`) still work for scripted watchers.
 
@@ -139,6 +159,8 @@ function Get-ImcPaths {
         Temp      = $temp
         Downloads = Resolve-ImcPath $raw.downloads_dir $temp
         Extracted = Resolve-ImcPath $raw.extracted_dir $temp
+        Converted = Resolve-ImcPath $raw.converted_dir $temp
+        Packed    = Resolve-ImcPath $raw.packed_dir $temp
         Repacked  = Resolve-ImcPath $raw.pak_output_dir $temp
         GameMods  = $gameMods
     }
@@ -219,8 +241,10 @@ build a selected `uassetapi` reports `installed:false` with an `error` naming th
 
 `status.engine` reports the installed build's engine/pak fingerprint, cached per game build:
 `{checkedAt, buildId, gameVersion, changelist, lastUpdated, generation, label, minorKnown, source,
-sampleAsset, legacyFileVersion, fileVersionUE4, fileVersionUE5, customVersionCount, pak, verdict,
-reason}`. `generation` is `UE4`/`UE5`/`unknown`; `pak` is `{mountPoint, version, versionMajor,
+sampleAsset, exeVersion, exeVersionSource, legacyFileVersion, fileVersionUE4, fileVersionUE5,
+customVersionCount, pak, verdict, reason}`. `generation` is `UE4`/`UE5`/`unknown`; `exeVersion` is
+the exact build from the shipping exe's PE version resource (`4.27.2`, `exeVersionSource:
+"game-exe"`, both `null` when unreadable); `pak` is `{mountPoint, version, versionMajor,
 encrypted, compression, entries, iostore}`; `verdict` is `ok`/`recook`/`refuse`/`unknown`. Gate a
 weekly job on `.engine.verdict` (`refuse` means no shipped backend can write that build) without a
 second call; an undetected engine is `unknown`, never a false refusal. The same `engine` object rides
@@ -316,6 +340,78 @@ $pak = $pack.pak   # resolved artifact path
 the alongside `<base>.md` list. A mergepack needs 2+ mods; with one input the same `--out` path is
 still used verbatim, but there is no merged `.md` and no merged EXMOD.
 
+Add `--recoverable [mode]` to pick the mergepack's output shape (see `COMMANDS.README.md` → *Merged
+output modes*): `minimal` (default) = recipe only, `exmod` = merged rows + per-mod EXMOD rows under
+`_imc/`, `mixed` = full self-contained per-mod folders (offline rebuild), `patch` = the working merged
+pak plus a flat CrystalFerrai patch set at the content root (explicit only, never auto),
+`false`/`none` = no recipe (IMM-identical). Bare `--recoverable` = auto (`exmod` when every
+constituent is rows-only, else `mixed`); a repack adopts its input pak's mode unless the flag
+overrides it. The pack document gains `modpack: {mode, constituents[], patches?[], degraded[],
+unrecoverable[]}` (`patches[]` = `{file, kind, target}` per emitted CF document, patch mode only);
+script a health check on `degraded`:
+
+```powershell
+$pack = & $IMC --modlist .\mods.txt --recoverable mixed --out $pak --json | ConvertFrom-Json
+if (-not $pack.ok) { throw "pack failed: $($pack.error)" }
+if ($pack.modpack.degraded.Count) {
+  Write-Warning "$($pack.modpack.degraded.Count) table(s)/asset(s) are baked payload copies (mixed: carried as-is on repack, not re-derived - run imc convert for merge semantics)"
+}
+```
+
+A degraded build still exits `0`; `degraded[]` is the machine-readable signal, `warnings[]` the
+human one.
+
+#### 2.4.1 Build a container instead of a pak (`imc pack`)
+
+```powershell
+# one mod -> Alpha.EXMODZ (IMM-native rows + payload)
+$c = & $IMC pack Alpha --type exmod --json | ConvertFrom-Json
+if (-not $c.ok) { throw "pack failed: $($c.error)" }
+$container = $c.container   # resolved archive path
+
+# several mods -> offline-rebuildable .MODPACKZ in a chosen folder (trailing \ = dir)
+& $IMC pack Alpha Beta --type mixed --out D:\dist\ --json | ConvertFrom-Json | ForEach-Object {
+  if (-not $_.ok) { throw "pack failed: $($_.error)" }
+  $_.container
+}
+
+# 7z envelope (needs 7-Zip; --container is envelope-only, --type still picks the layout)
+& $IMC pack Alpha --type mixed --container modpack7z --out D:\dist\Alpha.MODPACK7z --json | ConvertFrom-Json | ForEach-Object {
+  if (-not $_.ok) { throw "pack failed: $($_.error)" }
+  "{0} {1} {2}" -f $_.containerType, $_.ext, $_.container
+}
+
+# a CrystalFerrai patch set, renamed; fail the script on a table the type cannot express
+& $IMC pack Alpha --type patch --name "Alpha w<week>" --json | ConvertFrom-Json | ForEach-Object {
+  if (-not $_.ok) { throw "pack failed: $($_.error)" }
+  if ($_.delta.payloadOnly.Count) { Write-Warning "shipped as dumps: $($_.delta.payloadOnly -join ', ')" }
+}
+```
+
+`imc pack` is scriptable exactly like a repack: same inputs (`--modlist`, URLs, `--week`,
+`--force*`), same exit codes (`1` usage, `3` merge/expressibility/write failure or missing 7-Zip), and
+a JSON document of its own — `{ok, type, name, container, containerType, ext, entries, bytes,
+withData, week, mods[], delta, warnings[]}`. `containerType` is the selected `--container` token;
+`ext` is the actual output extension (an explicit `--out` file keeps its own ext, or gets the
+container ext appended when it has none). `delta` is `{rows, patches, dumps, payloadOnly[]}` for
+`exmod`/`patch` and `null` for `mixed`/`minimal`/`none`. It never writes a `.pak` and never deploys,
+so it is the artifact step for
+a distribution pipeline. `--id "owner/name"` (or `owner/`, or bare `name`) pins the owner-qualified
+identity written into the `.EXMOD` header and `mod.info`; the owner ladder is `--id` >
+`IMC_MOD_ID_OWNER` > config `mod_id_owner` > OS user, so a CI job can set `IMC_MOD_ID_OWNER` once
+instead of passing `--id` on every run. A repack's merged spec states the effective `type` in the same
+header.
+
+A bash equivalent:
+
+```bash
+# bash equivalent
+container=$(imc pack Alpha Beta --type mixed --out "$OUT" --json | jq -r '.container') || exit 3
+```
+
+No container ships merged `data/**/*.json` unless `--with-data` is passed; `--type none` refuses
+(exit `3`) when the merge touched tables.
+
 ### 2.5 Deploy mods
 
 ```powershell
@@ -346,7 +442,8 @@ failed pack (exit 3).
 
 `imc deploy` never repacks; use it when the pack already exists. `--name` renames the upload,
 `--readme` adds the readme as a separate file (bare = `<basename>.md`), and both accept `<week>`
-and `<version>`:
+and `<version>`; `--name` also `<name>`/`<basename>` (the pak base, the same resolver as
+`imc pack --name`):
 
 ```powershell
 $week = (& $IMC week --json | ConvertFrom-Json).week
@@ -411,9 +508,10 @@ Write-Host ('imc: ' + ($state.Reasons -join '; '))
 if (-not $Apply) { exit 10 }
 
 # 1. game update -> refresh the cached game data first
+#    (a plain `setup data` leaves a full dump; --force is for a forced re-dump)
 $data = & $IMC data --json | ConvertFrom-Json
 if ($data.update.check -eq 'available') {
-    & $IMC setup data --force
+    & $IMC setup data
     if ($LASTEXITCODE -ne 0) { throw "setup data failed ($LASTEXITCODE)" }
 }
 
@@ -479,6 +577,8 @@ imc_paths() {
   TEMP_DIR=$temp
   DOWNLOADS=$(resolve_imc_path "$(jq -r '.downloads_dir' <<<"$cfg")" "$temp")
   EXTRACTED=$(resolve_imc_path "$(jq -r '.extracted_dir' <<<"$cfg")" "$temp")
+  CONVERTED=$(resolve_imc_path "$(jq -r '.converted_dir' <<<"$cfg")" "$temp")
+  PACKED=$(resolve_imc_path "$(jq -r '.packed_dir' <<<"$cfg")" "$temp")
   REPACKED=$(resolve_imc_path "$(jq -r '.pak_output_dir' <<<"$cfg")" "$temp")
   local gm mods
   gm=$(jq -r '.gameMods // ""' <<<"$cfg")
@@ -620,9 +720,10 @@ fi
 printf 'imc: %s\n' "${REASONS[*]}"
 [[ $APPLY == 1 ]] || exit 10
 
-# 1. game update -> refresh cached game data
+# 1. game update -> refresh cached game data (a plain `setup data` leaves a
+#    full dump; --force is for a forced re-dump)
 if [[ $(jq -r '.update.check' <<<"$("$IMC" data --json)") == available ]]; then
-  "$IMC" setup data --force
+  "$IMC" setup data
 fi
 
 # 2. update + re-extract
@@ -660,13 +761,24 @@ APPLY=1 DEPLOY=1 WEEK=260 ./sync.sh
 - `--modlist` is the stable way to keep managed names and own paths in one place; it avoids
   command-line length limits for large sets.
 - `--week` on a pack is the **deploy** subfolder. It does not change the merge base (that is
-  `--data` / `--base` on convert).
+  `--data`, or the base ladder on convert: no flag = installed build).
 - `mods update all` downloads; `mods extract` applies; the packer reads the extracted tree.
 - Named `mods download/extract/update <names> --json` stream **NDJSON**: each line is a complete
   object, the last line is the summary. `mods update all`, `mods meta`, `convert` and `--verify`
   stay a single document, so `ConvertFrom-Json` / `jq` on the whole stdout still works.
+  `convert --json` records the resolved output (`format: "auto"` by default plus a per-table
+  `channel` of `exmod`/`patch` and `copied: true` for carried payload), the resolved `diff` policy
+  (`forward`/`2way`), and `--verify` accepts `patch`, `exmod` and `auto` folders (exit `2` names the
+  mismatched table row or payload file).
 - If `mods update` reports warnings (`not found in online repos`, locally patched), they are not
   failures; the mod stays in the pack as-is.
+- `imc repos -s` (or `--simple`) prints only the repo URLs, one per line, never colored - pipe it
+  straight into a script (`imc repos -s | ...`). `imc repos --json` stays the machine form
+  (`{repos:[{url, type, typetitle, registries}], total}`); the two do not combine (`-s --json` exits 1).
+  The source list is the ordered `config.registries` array of `{type, url, name}` entries; a store
+  value replaces the bundled list wholesale (`[]` = none). `imc setup repos` exits `3` only when the
+  configured registries yield an EMPTY merged repo list - one unavailable source is tolerated while
+  another entry still provides repos.
 - `imc deploy` is the no-repack path: it uploads/copies a pak that is already built (or the newest
   one in `pak_output_dir`) to the game folder or to repeatable `--target` folders/URLs. Use it when
   the build is done and only the copy step failed or the target changed:
@@ -676,6 +788,16 @@ APPLY=1 DEPLOY=1 WEEK=260 ./sync.sh
   servers); add `--secure` to verify it. When curl fails, `duck` is retried as the fallback (it
   resumes data-channel TLS sessions, which curl/Schannel cannot; FileZilla requires that).
   Non-native schemes need Cyberduck CLI; `imc setup duckcli` prints the install steps.
+- `imc pack <mods> --type <t>` is the container path for a distribution pipeline: same merge, no
+  `.pak`, no deploy. `--type` is required (`exmod`/`mixed`/`minimal`/`none`/`patch`; content and
+  layout) and `--container <exmodz|zip|patchzip|modpackz|patch7z|modpack7z|7z>` picks only the
+  envelope (defaults `exmod` → `.EXMODZ`, `patch` → `.patch.zip`, `mixed`/`minimal`/`none` →
+  `.MODPACKZ`; 7z envelopes need 7-Zip, missing exits `3`). `--out` ending in `\` or `/` is a
+  directory (`<name><container-ext>`); any other `--out` is a file kept verbatim (container ext
+  appended only when the basename has none; a disagreeing ext warns). Exit `1` = usage, `3` =
+  merge/expressibility/7-Zip/write failure. Its document is `{ok, type, name, container,
+  containerType, ext, entries, bytes, withData, week, mods[], delta, warnings[]}` (not the repack
+  `pak` document).
 
 ## 5. MCP clients (AI agents)
 
@@ -683,7 +805,9 @@ APPLY=1 DEPLOY=1 WEEK=260 ./sync.sh
 http://127.0.0.1:7331/mcp` by default); `imc start mcp-stdio` is the same protocol surface over
 stdio (opt-in, for clients that cannot speak HTTP). Both expose typed tools for every command
 surface plus `imc_run` for an arbitrary argv. Register the server once with the client; the client
-then calls tools instead of composing shell lines. For direct URLs, request/response payloads and
+then calls tools instead of composing shell lines. Repacks go through `imc_pack`; the container
+command has its own `imc_pack_container` tool (`mods`, required `type`, `container`, `name`,
+`withData`, `out`, the merge flags). For direct URLs, request/response payloads and
 runnable curl / JavaScript `fetch` examples see
 [`APIENDPOINTS.README.md`](APIENDPOINTS.README.md).
 

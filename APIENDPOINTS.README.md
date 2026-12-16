@@ -214,7 +214,7 @@ the server's stderr, never stdout.
 { "jsonrpc": "2.0", "id": 4, "method": "tools/list" }
 ```
 
-Returns all 21 tools with `name`, `title`, `description`, `inputSchema` and `annotations`
+Returns all 22 tools with `name`, `title`, `description`, `inputSchema` and `annotations`
 (`readOnlyHint`, `destructiveHint`, `idempotentHint`, `openWorldHint`). Schemas use
 `additionalProperties: false`.
 
@@ -395,7 +395,7 @@ A batch of only notifications returns `202`. `[]` returns `400 -32600`.
 
 ## 4. Tool catalog
 
-All 21 tools map to real CLI argv. `--json` is appended by default for every command wrapper and
+All 22 tools map to real CLI argv. `--json` is appended by default for every command wrapper and
 for `imc_run` (except `imc_help`, `imc_version` and informational `imc_run` heads such as
 `--help`/`--version`). `json: false` omits it; the tool then returns the human text output in
 `structuredContent.stdout`/`stderr`. Arguments map to flags as
@@ -408,27 +408,34 @@ shown; arrays become repeatable flags; `filters` becomes repeated `-f`.
 | `imc_config` | `config` | `descriptions`, `initial`, `json` |
 | `imc_week` | `week` | `json` |
 | `imc_status` | `status` | `json` |
-| `imc_repos` | `repos` | `fresh`, `json` |
+| `imc_repos` | `repos` | `fresh`, `simple`, `json` |
 | `imc_data` | `data` | `fresh`, `json` |
 | `imc_game_updates` | `game updates` | `fresh`, `json` |
-| `imc_mods_list` | `mods [term]` | `term`, `description`, `readme`, `files`, `filters`, `fresh`, `json` |
-| `imc_mods_download` | `mods download [mods...]` | `mods`, `out`, `filters`, `json` |
-| `imc_mods_extract` | `mods extract [mods...]` | `mods`, `out`, `unpacker`, `force`, `filters`, `json` |
+| `imc_mods_list` | `mods [term]` | `term`, `description`, `readme`, `files`, `simple`, `filters`, `fresh`, `json` |
+| `imc_mods_download` | `mods download [mods...]` | `mods`, `out`, `simple`, `filters`, `json` |
+| `imc_mods_extract` | `mods extract [mods...]` | `mods`, `out`, `unpacker`, `force`, `simple`, `filters`, `json` |
 | `imc_mods_update` | `mods update [mods...]` | `mods`, `fresh`, `simple`, `names`, `filters`, `json` |
 | `imc_mods_meta` | `mods meta [mods...]` | `mods`, `force`, `fresh`, `filters`, `json` |
 | `imc_mods_pin` | `mods pin/unpin [mods...]` | `action`, `mods`, `permanent`, `json` |
 | `imc_unpack` | `unpack <mod>` | `mod` (required), `out`, `unpacker`, `filters`, `json` |
-| `imc_pack` | `<mods...>` (pack/merge) | `mods`, `out`, `deploy`, `week`, `data`, `modlist`, `force`, `forceUassets`, `forceReorder`, `mergeUassets`, `filters`, `json` |
-| `imc_convert` | `convert <mod>` | `mod` (required), `base`, `week`, `depot`, `manifest`, `steamUser`, `fresh`, `format`, `out`, `modinfo`, `verify`, `force`, `json` |
-| `imc_setup` | `setup <target>` | `target` (required), `force`, `check`, `unregister`, `dryRun`, `json` |
+| `imc_pack` | `<mods...>` (pack/merge) | `mods`, `out`, `deploy`, `week`, `data`, `modlist`, `force`, `forceUassets`, `forceReorder`, `mergeUassets`, `recoverable`, `recoverDataOnly`, `id`, `filters`, `json` |
+| `imc_pack_container` | `pack <mods...> --type <t>` (container, no `.pak`) | `mods` (required), `type` (required), `container`, `name`, `id`, `withData`, `out`, `week`, `modlist`, `force`, `forceUassets`, `forceReorder`, `mergeUassets`, `json` |
+| `imc_convert` | `convert <mod>` | `mod` (required), `week`, `depot`, `manifest`, `steamUser`, `fresh`, `format`, `diff`, `out`, `id`, `verify`, `force`, `json` |
+| `imc_setup` | `setup <target>` | `target` (required), `week`, `depot`, `force`, `check`, `unregister`, `dryRun`, `json` |
 | `imc_update` | `update [version]` | `version`, `preRelease`, `json` |
-| `imc_ai_help_session` | `help` / `ai` | `command`, `editId`, `prompts`, `json` |
+| `imc_ai_help_session` | `help` / `ai` | `command`, `question`, `editId`, `prompts`, `json` |
 | `imc_run` | arbitrary argv | `args` (required), `json`, `cwd`, `timeoutMs` |
 
 Enum/format values:
 
 - `unpacker`: `"repak"` or `"unrealpak"`.
-- `format`: `"patch"` or `"exmod"`.
+- `format`: `"auto"` (default), `"patch"` or `"exmod"`.
+- `type` (`imc_pack_container`): `"exmod"`, `"mixed"`, `"minimal"`, `"none"`/`"false"` or `"patch"`
+  (required; content/layout).
+- `container` (`imc_pack_container`): `"exmodz"`, `"zip"`, `"patchzip"`, `"modpackz"`, `"patch7z"`,
+  `"modpack7z"` or `"7z"` (envelope only; default `exmod` → `exmodz`, `patch` → `patchzip`,
+  `none|minimal|mixed` → `modpackz`; 7z envelopes need 7-Zip).
+- `diff` (`imc_convert`): `"auto"` (default), `"forward"` or `"2way"`.
 - `action`: `"pin"` (default) or `"unpin"`.
 - `command` (`imc_ai_help_session`): `"help"` (default) or `"ai"`.
 - `setup.target`: `7zip`, `repak`, `unrealpak`, `uassetapi`, `data`, `specs`, `registry.json`,
@@ -450,6 +457,7 @@ complete object.
 { "name": "imc_week", "arguments": {} }
 { "name": "imc_status", "arguments": {} }
 { "name": "imc_repos", "arguments": { "fresh": true } }
+{ "name": "imc_repos", "arguments": { "simple": true, "json": false } }
 { "name": "imc_data", "arguments": { "fresh": true } }
 { "name": "imc_game_updates", "arguments": { "fresh": true } }
 ```
@@ -502,18 +510,61 @@ complete object.
 { "name": "imc_pack", "arguments": { "mods": ["ModA", "ModB"], "out": "temp/repacked" } }
 { "name": "imc_pack", "arguments": { "mods": ["ModA", "ModB"], "deploy": true, "week": "auto" } }
 { "name": "imc_pack", "arguments": { "mods": ["ModA"], "mergeUassets": true, "forceReorder": true } }
+{ "name": "imc_pack", "arguments": { "mods": ["ModA", "ModB"], "recoverable": true, "out": "temp/repacked" } }
+{ "name": "imc_pack", "arguments": { "mods": ["ModA", "ModB"], "recoverable": "patch", "out": "temp/repacked" } }
+{ "name": "imc_pack_container", "arguments": { "mods": ["ModA"], "type": "exmod" } }
+{ "name": "imc_pack_container", "arguments": { "mods": ["ModA", "ModB"], "type": "mixed", "out": "temp/dist" } }
+{ "name": "imc_pack_container", "arguments": { "mods": ["ModA"], "type": "patch", "name": "ModA w<week>" } }
+{ "name": "imc_pack_container", "arguments": { "mods": ["ModA"], "type": "none", "withData": true } }
+{ "name": "imc_pack_container", "arguments": { "mods": ["ModA"], "type": "exmod", "out": "temp/dist/ModA.EXMODZ" } }
 { "name": "imc_convert", "arguments": { "mod": "MyTableMod", "format": "exmod" } }
-{ "name": "imc_convert", "arguments": { "mod": "MyAssetMod", "format": "patch", "week": 261, "modinfo": true } }
+{ "name": "imc_convert", "arguments": { "mod": "MyTableMod" } }
+{ "name": "imc_convert", "arguments": { "mod": "MyMixedMod", "format": "auto" } }
+{ "name": "imc_convert", "arguments": { "mod": "MyAssetMod", "format": "patch", "week": 261 } }
+{ "name": "imc_convert", "arguments": { "mod": "MyMod", "depot": "1" } }
+{ "name": "imc_convert", "arguments": { "mod": "MyMod", "manifest": "1234567890123456789", "steamUser": "yourname" } }
+{ "name": "imc_convert", "arguments": { "mod": "MyOldDump", "week": 260, "diff": "forward" } }
 ```
 
-`imc_unpack` is the raw extraction path; use `imc_mods_extract` for the mod-manager layout.
-`imc_pack` with several mods is a merge; later mods win conflicts. `--edit` is not available over
-MCP. `imc_convert` takes exactly one mod.
+`imc_unpack` is the raw extraction path (inspect the original content); use `imc_mods_extract` for the
+mod-manager layout a pack/repack resolves.
+`imc_pack` with several mods is a merge; later mods win conflicts. `recoverable` takes
+`true` (auto: `exmod` when every constituent is rows-only, else `mixed`), `"false"`/`"none"`,
+`"minimal"`, `"exmod"`, `"mixed"`, or `"patch"` (explicit only: the merged pak plus a flat
+CrystalFerrai `.patch` set at the content root). `recoverDataOnly` is refused with
+`recoverable: "patch"`. `--edit` is not available over
+MCP. `imc_pack_container` is the container path (`imc pack <mods> --type <t>`): one merge, no `.pak`,
+no deploy, no pak tool. `type` is required and never auto; `container` picks only the envelope
+(any token with any type; default per type; 7z envelopes require 7-Zip or exit `3`). `out` ending in
+`\` or `/` is a directory (gets `<name><container-ext>`); any other `out` is a file kept verbatim
+(container ext appended only when the basename has none; a disagreeing ext warns in `warnings[]`);
+`withData` adds the merged `data/**/*.json` dumps. A table the type cannot express fails the call
+with exit `3` unless `withData` ships the dump. Result data: `{ok, type, name, container,
+containerType, ext, entries, bytes, withData, week, mods[], delta, warnings[]}` where
+`containerType` is the selected container token and `ext` is the actual output extension. `imc_convert` takes exactly one mod; `week` and `depot` are mutually exclusive, `depot` takes a
+listing number or a folder, and no base flag means the installed build. `--base` no longer exists.
+`format` is `auto` (default)/`patch`/`exmod`. `auto` decides the table half once: an
+EXMOD-expressible mod writes one `<mod>.EXMOD` per source (no `.patch`, no `mod.info`), otherwise the
+whole table half is the flat CF folder (`mod.info` + `*.patch` + an info-only `<mod>.EXMOD`); `patch`
+always writes that folder; `exmod` always writes EXMOD. Assets never force `patch`: in both channels
+every non-table file (assets, `UI/`, config JSON, ...) is copied verbatim as payload, and an asset
+without a faithful `Actor` delta is carried unchanged instead of refused. The report keeps
+`format: "auto"`, carries a per-target `channel` (`exmod`/`patch`) and flags carried files
+`copied: true`. The source identity is carried into the `.EXMOD` header/`mod.info` (spec →
+`mod.info` → `.modinfo.json` sidecar → name). `verify` replays any of the three and checks the
+payload bytes. `diff` is `auto` (default), `forward` or `2way`: `auto` uses two-way only for a
+proven base (explicit `depot`/`manifest`, or a base week matching the mod's declared week) and the
+author-intent `forward` diff otherwise. `forward` keeps base-only rows/fields (never removes), emits
+nested leaf ops, and filters the delta to the rows a shipped `.EXMOD` names. The report and `--json`
+record the resolved policy as `diff` (`forward`/`2way`); `verify` replays with the matching expected
+table.
 
 ### 4.5 Setup, self-update, help session
 
 ```json
 { "name": "imc_setup", "arguments": { "target": "data" } }
+{ "name": "imc_setup", "arguments": { "target": "data", "week": 242 } }
+{ "name": "imc_setup", "arguments": { "target": "data", "depot": "2" } }
 { "name": "imc_setup", "arguments": { "target": "repak", "check": true } }
 { "name": "imc_setup", "arguments": { "target": "imc-handler", "dryRun": true } }
 { "name": "imc_setup", "arguments": { "target": "imc-handler", "unregister": true } }
@@ -521,15 +572,23 @@ MCP. `imc_convert` takes exactly one mod.
 { "name": "imc_update", "arguments": { "version": "latest", "preRelease": true } }
 { "name": "imc_ai_help_session", "arguments": { "command": "help" } }
 { "name": "imc_ai_help_session", "arguments": { "command": "ai", "editId": "0123456789ab" } }
+{ "name": "imc_ai_help_session", "arguments": { "question": "why does my pack crash?" } }
 { "name": "imc_ai_help_session", "arguments": { "command": "help", "prompts": true } }
 ```
 
+- `week` / `depot` are `setup data` only (a bare `week` is refused): unpack a stored depot's tables
+  into `game_data_dir`; `week` and `depot` are mutually exclusive.
 - `force` is accepted only by `setup data`, `setup all` and `setup repak`; other targets reject it.
+  For `setup data`/`all` it always re-extracts the complete game data. An explicit `setup data`
+  without `force` also leaves a full dump (a current dump is reused; a direct-mode marker is not
+  data), while `setup all` stays marker-only in direct mode.
 - `check` is `setup repak` only (read-only; do not combine with `force`).
 - `unregister` / `dryRun` are `setup imc-handler` only.
 - `imc_update` with no `version` lists releases. A source run reports instead of replacing itself.
 - `imc_ai_help_session` adds `--no-wait` unless `prompts: true` (it never waits and never launches
-  an AI either way). `prompts: true` prints the prompt catalog and cannot combine with `editId`.
+  an AI either way). `question` is a bare operand answered first; the returned document carries it
+  as `question` plus the resolved `Icarus.log` locations under `logs`. `prompts: true` prints the
+  prompt catalog and cannot combine with `editId` or `question`.
 
 ### 4.6 Escape hatch: `imc_run`
 
@@ -607,7 +666,8 @@ Call it with `"json": false`:
 | transport (bad JSON, wrong path, bad origin) | HTTP 4xx, JSON-RPC error or text |
 
 Examples of the middle row: `imc_unpack` without `mod`, `imc_setup` without `target`,
-`imc_mods_pin` with `permanent` + `unpin`, `imc_run` with an empty `args` or `start`.
+`imc_pack_container` without `type`, `imc_mods_pin` with `permanent` + `unpin`, `imc_run` with an
+empty `args` or `start`.
 
 An invalid setup target such as `"bogus"` is **not** an argv-builder error: it reaches the CLI and
 returns `isError: true`, `exitCode: 1`, with the CLI's JSON error in `data` and a text body starting
@@ -824,7 +884,7 @@ const mods = await imc.callTool('imc_mods_list', {
 console.log(mods.structuredContent.data);
 
 const { tools } = await imc.listTools();
-console.log(tools.length);               // 21
+console.log(tools.length);               // 22
 ```
 
 Raw single call without the class:
@@ -854,8 +914,8 @@ Handling tips:
 - A tool-level failure is `msg.result.isError === true`, not an HTTP error.
 - A JSON-RPC failure is `msg.error`; an unknown tool is `-32602`.
 - `data` may be an array (NDJSON commands) or absent (non-JSON output goes to `stdout`/`stderr`).
-- Do not retry a mutating tool automatically; `imc_mods_download`, `imc_pack` and `imc_setup`
-  change files.
+- Do not retry a mutating tool automatically; `imc_mods_download`, `imc_pack`, `imc_pack_container`
+  and `imc_setup` change files.
 
 ---
 
@@ -897,7 +957,7 @@ rl.on('line', (line) => {
     child.stdin.write(JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'tools/list' }) + '\n');
   }
   if (msg.id === 2) {
-    console.log(msg.result.tools.length); // 21
+    console.log(msg.result.tools.length); // 22
     child.stdin.end();
   }
 });
@@ -965,7 +1025,7 @@ downloads, game updates and self-update. Documented so a client author can repro
 Common headers used by `imc`: `User-Agent: icarus-mod-cli`; `Accept: application/vnd.github+json`
 on `api.github.com`; `Accept: application/json` on NexusMods.
 
-### 10.1 Repo registry (Firestore, fallback, gist)
+### 10.1 Repo registry (Firestore, gist, readme)
 
 **Primary — Firestore REST (no key):**
 
@@ -998,20 +1058,14 @@ The parser accepts the Firebase list document, a bare array, or `{repos:[...]}`:
 
 In the Firebase shape each cell is a `stringValue` holding a URL; a bare array or `{repos:[...]}`
 may also hold `{ "url": "...", "type": "<parser-id>" }` objects. Registered parser ids are `mij`
-(GitHub `modinfo.json`), `cfr` (CrystalFerrai readme), `mir` (ModInfo Repository) and `NMR`
-(NexusMods). `lrf` and `rj` are registries, not parser ids. A retired `repoid` key is still read
-with a warning; write `type`.
+(GitHub `modinfo.json`), `cfr` (CrystalFerrai readme), `mir` (ModInfo Repository), `lrp` (local
+folder) and `nmr` (NexusMods). `rj`, `gist` and `lrf` are registry ids, not parser ids. A retired
+`repoid` key is still read with a warning; write `type`.
 
-This public document has been observed returning `403` on some networks. `imc` then uses its cached
-`repos.json`, then Icarus Mod Manager's own `repos.json`, then the fallback below.
-
-**Fallback — Pastebin raw:**
-
-```text
-GET https://pastebin.com/raw/bHSLmbfv
-```
-
-Same document shapes.
+The active registry sources are the ordered `config.registries` entries (`{type, url, name}`; the
+store value replaces the bundled list wholesale, `[]` = none). This public document has been
+observed returning `403` on some networks. For `rj`, `imc` then uses its cached raw `repos.json`
+document, then Icarus Mod Manager's own `repos.json` — there is no third-party fallback.
 
 **Gist comments registry:**
 
@@ -1240,7 +1294,7 @@ exact plan and changes nothing; `--unregister` removes only imc's own key/file.
 | response | single JSON document (`200`) or empty (`202`) |
 | protocol versions | `2025-06-18`, `2025-03-26`, `2024-11-05` |
 | server name | `imc-mcp` |
-| tools | 21 (20 command wrappers + `imc_run`) |
+| tools | 22 (21 command wrappers + `imc_run`) |
 | auth | none |
 | sessions / SSE | none |
 | stdio | `imc start mcp-stdio`, newline-delimited JSON |
