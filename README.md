@@ -130,7 +130,7 @@ imc TrueProgression_LevelCap313 laanp-RealLevels --deploy
 ```
 *Note:* IMM would have problems merging, with IMC it just works (EXMOD + Laanp script).
 
-### repack and deploy
+### Repack and deploy
 
 ```ps1
 # update mods
@@ -150,6 +150,14 @@ imc deploy --compress 7z --withpath \
   --target "smb://<user>:<pass>@networkstorage/projects/icarusmods/archive"
 ```
 
+### Want help (imc commands, mods debugging, anyhting)
+
+```powershell
+imc setup opencode now    # if no ai harness is installed/available, this installs one locally to IMC with free ai use (generous free tokens each day/model)
+
+imc help
+```
+then press `e` and select `1`
 
 ### Check updates
 
