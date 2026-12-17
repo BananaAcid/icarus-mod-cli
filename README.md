@@ -77,7 +77,7 @@ It creates merged mods compatible to [Jimk72/Icarus-Mod-Manager](https://github.
 - inbuild IMC update
 - uasset patching
 
-**0.1.191**
+**0.2.191**
 - 🗹 `--edit` prompt update to include steam depot access info for deeper debugging
 - 🗹 Convert paks (data json) to EXMOD, with optional depot download for correct data diffing
 - 🗹 UAsset merging
@@ -93,22 +93,25 @@ It creates merged mods compatible to [Jimk72/Icarus-Mod-Manager](https://github.
 - 🗹 UE5 uasset patching (basics) / mod packing
 - 🗹 Log analysis using AI (dedicated prompt with `imc help`)
 
-**0.1.199**
+**0.2.199**
 - 🗹 imc:// URL operands, supporting different styles (required due to chromium modifying the uris)
 - 🗹 rework terminal output for imc handler
 - 🗹 linux version
 - 🗹 setup commands get download progress
 - 🗹 internal OpenCode installation (`imc setup opencode now`)
 
-**> 0.1.199** *WiP*
+**> 0.2.199** *WiP*
+- 🗹 mod search with image output
+- 🗹 nexusmods description to markdown
+- 🗹 wiki download for faster local AI help
+- ☐ UE4SS (for UE4 + UE5) support and UE4SS mods support
+- ☐ Icarus Starlink Mod Manager compatible mod packing / mod installation (repacking == merging)
+- ☐ nexusmods non-premium: easier download
+    - ☐ possible to register IMC for nxm:// links (NexusMods protocol)
 - ☐ a TUI
-- ☐ UE4SS / UE5SS support and UE*SS mods support
-- ☐ nexusmods token support
 
 **future options**
-
 - ☐ Maybe a WebUI + App window
-- ☐ possible to register IMC for nxm:// links (NexusMods protocol)
 - ...
 
 ## Installation
