@@ -4,6 +4,19 @@
 third-party code that is compiled into the shipped product, including code ported or
 derived from a third-party source, and reproduces the licenses that require attribution.
 
+## Credits
+
+Community projects and data sources this tool relies on:
+
+- [AgentKush](https://github.com/AgentKush) - [Project Daedalus registry](https://www.projectdaedalus.app/mods)
+
+- [Jimk72](https://github.com/Jimk72) — author of Icarus Mod Manager ("IMM") who created the EXMOD/EXMODZ format
+    - Format was analyzed by downloading all mods, extracted and compared.
+
+- [NexusMods](https://www.nexusmods.com/) - Registry
+
+- [CrystalFerrai](https://github.com/CrystalFerrai) - [Registry](https://github.com/CrystalFerrai/IcarusMods/blob/main/Release/readme.md)
+
 The shipped product carries third-party code in these forms:
 
 - **`app/ue4/uasset_wasm.wasm`** - the committed WebAssembly backend built from
