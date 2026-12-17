@@ -113,9 +113,53 @@ It creates merged mods compatible to [Jimk72/Icarus-Mod-Manager](https://github.
 
 ## Installation
 
-1. Get the binary from the releases
-2. Open your terminal and navigate to the unzipped imc binary
-3. Type `imc setup all` ... it will unpack needed files, create a config, download dependencies. See the help below 
+Get a release binary from the [releases page](https://github.com/BananaAcid/icarus-mod-cli/releases)
+(current releases are pre-releases; the installer picks the newest published release).
+Supported platforms: Windows x64, Linux x64, Linux arm64. macOS is not supported.
+
+### Install script (one-liners)
+
+The installer asks where to install:
+
+1. **App folder (recommended)** - `%LOCALAPPDATA%\Programs\icarus-mod-cli` on Windows (added to your user `PATH`) or `~/.local/bin` on Linux
+2. **Current folder**
+3. **Custom path**
+
+It downloads the platform asset, verifies its SHA-256, installs `imc.exe` / `imc` (plus `LICENSE` and `THIRD-PARTY-NOTICES.md`), and prints the installed version.
+
+**Windows (PowerShell 5.1+ / 7+)**
+```powershell
+irm https://raw.githubusercontent.com/BananaAcid/icarus-mod-cli/main/install.ps1 | iex
+```
+
+**Windows (cmd, uses built-in curl)**
+```bat
+curl -fsSL https://raw.githubusercontent.com/BananaAcid/icarus-mod-cli/main/install.cmd | cmd
+```
+
+**Linux (bash)**
+```bash
+curl -fsSL https://raw.githubusercontent.com/BananaAcid/icarus-mod-cli/main/install.sh | bash
+```
+
+Options (specific version / install folder):
+```powershell
+# Windows PowerShell: -Version 0.2.199, -InstallDir C:\Tools\imc, -Stable
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/BananaAcid/icarus-mod-cli/main/install.ps1))) -Version 0.2.199 -InstallDir C:\Tools\imc
+```
+```bash
+# Linux: --version 0.2.199, --dir ~/.local/bin, --stable
+curl -fsSL https://raw.githubusercontent.com/BananaAcid/icarus-mod-cli/main/install.sh | bash -s -- --version 0.2.199 --dir ~/.local/bin
+```
+`-Stable` / `--stable` installs the newest stable release; the default is the newest published release, pre-releases included.
+
+After installing, open a new terminal and run `imc setup all` once (creates the config, downloads helper tools and prepares the game data cache). Update later with `imc update latest --pre-release`, or re-run the installer.
+
+### Manual installation
+
+1. Download the asset for your platform from the [newest release](https://github.com/BananaAcid/icarus-mod-cli/releases): `imc-windows-x64.zip` (Windows x64), `imc-linux-x64.zip` (Linux x64) or `imc-linux-arm64.zip` (Linux arm64).
+2. Unzip it and put the executable somewhere on your `PATH` (`imc.exe` on Windows; on Linux rename `imc-linux-x64` / `imc-linux-arm64` to `imc` and `chmod +x imc`). Keep `LICENSE` and `THIRD-PARTY-NOTICES.md` with it.
+3. Open a terminal and run `imc setup all` ... it will unpack needed files, create a config, download dependencies. See the help below.
 
 ## Third-party notices
 
