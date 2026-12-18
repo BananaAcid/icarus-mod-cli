@@ -1,9 +1,9 @@
 ---
 type: entity
 area: resolution
-updated: 2026-12-16
-sources: [app-agents-md-2026-12-02, app-changelog-2026-12-02, 2026-12-04-todo-download-nxm-nexus]
-as-of: 0.2.191
+updated: 2026-12-18
+sources: [app-agents-md-2026-12-02, app-changelog-2026-12-02, 2026-12-04-todo-download-nxm-nexus, 2026-12-18-todos-ue4ss]
+as-of: 0.2.206
 ---
 
 # Local mod resolution, naming, and the mods surfaces
@@ -23,8 +23,8 @@ autoExtract:false, onMiss:'suggest'`:
 
 1. direct file path (any file, deliberate reference; a typed directory falls through);
 2. **literal forms** in `downloads/`: `<name>`, `.pak`, `_P.pak`, and every recognized archive suffix
-   (`.exmodz`, `.zip`, `.MODPACKZ`, `.patch.zip`, `.patch.7z`, `.MODPACK7z`, `.7z`, `.exmod`; probe
-   order in `ARCHIVE_PROBE_EXTS`);
+   (`.exmodz`, `.bundle.zip`, `.zip`, `.MODPACKZ`, `.patch.zip`, `.patch.7z`, `.MODPACK7z`, `.7z`,
+   `.exmod`; probe order in `ARCHIVE_PROBE_EXTS`);
 3. **download-convention sidecars** via the SHARED `resolveByModinfoIn()` (the pack flow's tier 4 uses
    the same function — no drift): exact `<name>.modinfo.json`, or `mods[0].name == input` (ci);
 4. **MISS** = stderr `No downloaded file found for: <name>` + `Did you mean: ...` — archive names
@@ -64,12 +64,13 @@ pool (extracted first, then downloads), every row
 
 A modinfo entry's `files` object can list ALTERNATIVE containers of the same mod. Picked by key ladder:
 
-**`exmodz > zip > modpackz > patchzip > patch7z > modpack7z > 7z > exmod > pak > nexus > any other
-key whose URL basename is a recognized archive container (all `ARCHIVE_KINDS` suffixes, ci) > legacy
-flat `file` string`**
+**`exmodz > bundlezip > zip > modpackz > patchzip > patch7z > modpack7z > 7z > exmod > pak > nexus >
+any other key whose URL basename is a recognized archive container (all `ARCHIVE_KINDS` suffixes, ci) >
+legacy flat `file` string`**
 
 The order changed on 2026-12-16 with the `imc pack --container` kinds: `zip` moved ahead of
 `modpackz`/`patchzip`, the new 7z containers sit after `patchzip`, and `.pak` moved behind `.exmod`.
+`bundlezip` joined right after `exmodz` in 0.2.206 (the `--type bundle` / `.bundle.zip` container).
 A bare `.EXMOD` IS a mod file (the mergeoptions bundle ships one per option), but an archive beside
 it is always the richer choice. Empty values (`pak: ""`) are skipped.
 `nexus` (v0.1.119) is an `nmr` marker (`nexus://…`), resolved to a real URL by the parser's

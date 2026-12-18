@@ -69,7 +69,7 @@ reported to stderr and falls back to the default (never silently ignored); port 
 | `imc_pack` | `imc <mod> ...` (repack/merge) |
 | `imc_pack_container` | `imc pack <mod> ... --type <t>` (container, no `.pak`; `type` required) |
 | `imc_convert` | `imc convert <mod>` |
-| `imc_setup` | `imc setup <target> [--force]` (incl. `imc-handler [--unregister] [--dry-run]`) |
+| `imc_setup` | `imc setup <target> [now] [--force]` (incl. `imc-handler [--unregister] [--dry-run]`, `ue4ss [now] [--force] [--uninstall]`; `now` only valid with `opencode`/`ue4ss`, and refused with `uninstall` on `ue4ss`) |
 | `imc_update` | `imc update [latest\|version]` |
 | `imc_ai_help_session` | `imc help\|ai --no-wait ["<question>"]`, or `imc help --prompts` with `prompts:true` |
 | `imc_run` | any argv (except `start` / `--edit`) |

@@ -1,9 +1,9 @@
 ---
 type: entity
 area: search
-updated: 2026-12-16
-sources: [app-agents-md-2026-12-02, app-changelog-2026-12-02, 2026-12-04-todo-download-nxm-nexus, 2026-11-28-todos-filters]
-as-of: 0.2.191
+updated: 2026-12-18
+sources: [app-agents-md-2026-12-02, app-changelog-2026-12-02, 2026-12-04-todo-download-nxm-nexus, 2026-11-28-todos-filters, 2026-12-17-todo-image, 2026-12-18-todos-ue4ss]
+as-of: 0.2.206
 ---
 
 # Mod search, filters and selectors (v0.1.83)
@@ -163,8 +163,8 @@ The candidate scan + ambiguity path engages for the selector kinds (`id`, `idreg
 `idshaped`) and for ANY `-f`. **More than one hit is reported as a candidate list and exits non-zero —
 never a silent first hit.** File-scoped filters also PICK the container (`-f filetype:pak` downloads
 the pak); without one, the `pickModFile` ladder decides
-(`exmodz > zip > modpackz > patchzip > patch7z > modpack7z > 7z > exmod > pak > nexus > …`, see
-[mod resolution](imc-mod-resolution.md#pickmodfile-multi-file-mods)).
+(`exmodz > bundlezip > zip > modpackz > patchzip > patch7z > modpack7z > 7z > exmod > pak > nexus >
+…`, see [mod resolution](imc-mod-resolution.md#pickmodfile-multi-file-mods)).
 
 ## Bulk surfaces and messaging
 
@@ -237,10 +237,62 @@ itself; the option row and the `Filters (...)` block remain the grammar home.
 `COMMANDS.README.md` mirrors the synopsis. No behaviour changed — `-f` has been repeatable/ANDed
 since 0.1.82 (repack since 0.1.84).
 
+## Inline images for mod search
+
+`--image` (alias `-i`) is an opt-in, text-only flag valid only on `imc mods "<search term>"`. It is
+refused with `--json` (standard JSON failure document), on bare `imc mods`, `mods update`, every
+other command, and `imc help`/`ai`. Under each matched row whose entry has an `imageURL` (fallback
+`image`, http(s) only) it prints an inline preview before `--files`/`--description`/`--readme`:
+
+- **Protocols**: Kitty sends PNG straight through (`a=T,f=100,q=2,C=1`, 4096-char base64 chunks);
+  JPEG is decoded (`jpeg-js`) and re-encoded to PNG (`pngjs`); WebP (what the Nexus CDN returns even
+  for `.jpg`/`.png` URLs) is decoded by Bun's built-in `Bun.Image` static codec and re-encoded to
+  PNG. Sixel uses a fixed 6x6x6 palette over a bilinear resize to `cols*8` x `rows*16` px. Box cap
+  24x8 cells (2:1 cell aspect), shrunk to `columns - 2`; PNG/JPEG/WebP accepted (max 4096 px, 8 MiB,
+  30 s fetch timeout so slow CDN DNS/first-byte doesn't drop the preview).
+- **Detection**: environment + `process.stdout.isTTY` only (no terminal queries, no stdin).
+  `TERM`/`TERM_PROGRAM` hints; Windows Terminal (`WT_SESSION` / `TERM_PROGRAM=Windows_Terminal`) is
+  detected as Sixel (1.22+); `TERM=dumb`, non-TTY and `tmux`/`screen`/Zellij disable it.
+  `IMC_IMAGE_PROTOCOL=kitty|sixel|off` forces a protocol (bypasses TTY/multiplexer detection) or
+  disables images.
+- **Silence**: an unsupported terminal is a byte-identical no-op (same output/exit code, zero
+  fetches); every fetch/decode/render failure is swallowed and never cached.
+- **Cache**: `<app_temp_dir>\image_cache\<sha256(url)[0..31]>.bin` raw bytes, TTL =
+  `info_cache_timeout` (`--fresh` refetches).
+- **Alias**: `-i` is the short form of `--image` (same placement and validation; `imc mods "<term>" -i`).
+- **MCP**: the typed `imc_mods_list` tool always passes `--json`, so `--image`/`-i` is not exposed there
+  (noted in its description); `imc_run` is the raw escape hatch.
+
+## Design record — retired plan (2026-12-17)
+
+The inline images shipped from the retired plan `TODO_image.md` (verbatim:
+2026-12-17-todo-image); the rules above win where they differ.
+Shipped as 0.2.202 (`0129bdb`), `-i` alias in 0.2.203 (`17c02e7`).
+
+- **Formats**: the plan accepted PNG/JPEG only and skipped WebP. The live Nexus CDN serves WebP even
+  for `.png`/`.jpg` URLs, so WebP is decoded by Bun's built-in `Bun.Image` static codec and
+  re-encoded to PNG; the compiled binary keeps the `image` feature (`TRIM_REMOVE`, see
+  [build and versioning](imc-build-and-versioning.md)).
+- **Detection**: the plan did not guess Windows Terminal. Live runs showed it renders Sixel, so
+  `WT_SESSION` / `TERM_PROGRAM=Windows_Terminal` is detected as Sixel.
+- **Limits**: fetch timeout is 30 s (the plan's 10 s aborted a slow first CDN DNS lookup), max
+  dimension 4096 px, 8 MiB body cap.
+- **Alias**: the plan had `--image` only; `-i` was added in 0.2.203, and `parse_args.ts` rewinds a
+  `-i` directly after `mods` so it is never taken as the search term.
+- **Code map**: `app/platform/terminal_image.ts` (`detectImageProtocol`, `imageUrlOf`,
+  `fitImageBox`, `imageBoxFor`, `decodeImageBytes`/`decodeImageBytesAsync`, `buildKittyImage`,
+  `resizeRgba`, `buildSixelImage`, `imageCachePath`, `buildModImageOutput`,
+  `writeModImageOutput`, `IMAGE_MAX_BYTES`/`IMAGE_TIMEOUT_MS`/`IMAGE_MAX_DIM`,
+  `DEFAULT_MAX_COLS` 24 / `DEFAULT_MAX_ROWS` 8), `app/platform/net.ts` (`httpsGetBytes`,
+  `HttpBytesResult`), `app/commands/mods_list.ts`, `app/core/parse_args.ts`, `app/main.ts`.
+- **Tests**: `tests/test_terminal_image.mjs` (116) and `tests/probe_mods_image.mjs` (110, incl. the
+  `-i` alias and refusals).
+
 ## Design record — retired plan (2026-11-28)
 
 The selector layer shipped from a plan file (`ref/FILTERS.md`, written against v0.1.81 when nothing
-was implemented, retired 2026-12-14). Its stages landed as 0.1.82
+was implemented, retired 2026-12-14; verbatim in
+2026-11-28-todos-filters). Its stages landed as 0.1.82
 (`-f`, `--files`, URL operands), 0.1.83 (strict regex, the fixed resolution order, reworked `@`
 qualifiers), 0.1.84 (repack ids + filters) and 0.1.85 (the full id grammar). Where the shipped
 grammar differs from the plan, the sections above win:

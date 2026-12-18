@@ -1,9 +1,9 @@
 ---
 type: entity
 area: help
-updated: 2026-12-16
+updated: 2026-12-17
 sources: [app-agents-md-2026-12-02, app-changelog-2026-12-02]
-as-of: 0.2.199
+as-of: 0.2.201
 ---
 
 # `imc help` / `imc ai` — AI help session
@@ -22,6 +22,7 @@ CLI help: `imc --help` / `-h` / `-?` prints the one-screen command reference. Sh
 | `imc help --prompts` | **Prompt catalog** | prints every prompt's purpose/placeholders/text + loaded override files; no session |
 | `imc setup opencode` | **OpenCode info/instructions** | reports the external OpenCode CLI and the local internal install in `config.opencode_dir` (each once, with version, the one `imc` uses marked ` - in use.`), any other AI harness only when no OpenCode exists, then the short `Then set it up:` steps when an install exists or the full install/setup instructions when none does; never installs |
 | `imc setup opencode now [--force] [--latest]` | **Internal OpenCode install** | downloads the pinned release (or the latest stable release with `--latest`) into `opencode_dir`, writes the DeepSeek config, verifies `-v`, proves that local config is discovered (`debug config --standalone` lists the config document + DeepSeek model), then runs a headless functional check (`run --standalone <prompt>`, no `--model` override) |
+| `imc setup wiki [--force]` | **Local wiki download** | downloads the repo `wiki/` tree from GitHub into `<app_temp_dir>/wiki` (the `repakDir()` placement rule, no config key), so `imc help` resolves the wiki locally first; inside `setup all` the step is info-only and never touches the network |
 
 - It reuses the [`--edit` pause engine](imc-pack-flow.md#--edit-pause): `prompt.<id>` +
   `prompt_data.json.<id>` in `edits_dir`, `continue.<id>` / `cancel.<id>` signals, and a keypress
@@ -68,8 +69,8 @@ it. A `-`/`--modlist` operand stays a repack input source and is rejected here.
 
 ## No-AI flow
 
-Detection uses the `config.ai_agents` list (`{name?, detect?, cmd}`, plus an optional prepended
-`IMC_AIAGENT_CMD` entry) through `findInstalledHarnessTools()`: `detect: true` = installed without a
+Detection uses the `config.harnesses` list (`{name?, detect?, cmd}`, plus an optional prepended
+`IMC_HARNESS_CMD` entry) through `findInstalledHarnessTools()`: `detect: true` = installed without a
 check, `detect: false` = ignored, a `detect` command string runs through the shell (exit `0` =
 installed), absent = default `<first cmd token> -v`; unresolved `<fix:opencode>` entries stay
 uninstalled. OpenCode resolves through `app/core/opencode_cli.ts`: the internal instance in
@@ -141,21 +142,47 @@ other operands and `--force`/`--latest` without `now` are refused exit `1`.
 
 The prompt never inlines the docs; it points the AI at them **local-first**:
 
-1. absolute local path when the file exists in the app/config dir, then the running script's dir,
-   then the installed package dir (first hit wins);
-2. otherwise the GitHub URL (`HELP_DOC_URLS`), emitted even while the docs are unpublished so a
-   later release makes it valid without a code change.
+1. for the wiki doc first the downloaded `setup wiki` folder `<app_temp_dir>/wiki/index.md`, then
+   the existing candidates: an absolute local path when the file exists in the app/config dir,
+   then the running script's dir, then the installed package dir (first hit wins);
+2. otherwise the GitHub raw URL (`HELP_DOC_URLS`), emitted even while the docs are unpublished so
+   a later release makes it valid without a code change.
 
 Five documents resolve this way: the four READMEs plus the wiki (`wiki/index.md` →
-`https://github.com/BananaAcid/icarus-mod-cli/wiki`). `HELP_DOC_URLS` / `HELP_DOC_FILES` in
-`commands/help.ts` are the one place to change the repo, ref or filenames. `FAQ.README.md` is read
-**first** and links the other three; the wiki is the binding contract record (the FAQ is the
-user-facing guide). `prompt_data.json` records `source: local | url | mixed` plus each doc's
-`path`/`url`, including `wiki`.
+`https://raw.githubusercontent.com/BananaAcid/icarus-mod-cli/refs/heads/main/wiki/index.md`).
+`HELP_DOC_URLS` / `HELP_DOC_FILES` in `commands/help.ts` are the one place to change the repo, ref
+or filenames; `resolveHelpDocs({ wikiDir })` puts the `wikiDir` candidate ahead of app/script/
+package dirs for the `wiki` key only. `FAQ.README.md` is read **first** and links the other three;
+the wiki is the binding contract record (the FAQ is the user-facing guide). `prompt_data.json`
+records `source: local | url | mixed` plus each doc's `path`/`url`, including `wiki`. When a ref is
+already a GitHub URL, the prompt tells the AI to use that URL directly and not search the local
+drive for a local copy.
+
+## Setup wiki and local docs
+
+`imc setup wiki [--force]` downloads the `BananaAcid/icarus-mod-cli` `main` `wiki/` tree into
+`<app_temp_dir>/wiki` (hardcoded, same placement rule as `repakDir()`; no config key). It lists the
+tree through GitHub's recursive git-tree API (`https://api.github.com/repos/BananaAcid/icarus-mod-cli/git/trees/main?recursive=1`),
+rejects a truncated tree, unsafe relative paths and a missing `index.md`, then downloads every blob
+from `https://raw.githubusercontent.com/BananaAcid/icarus-mod-cli/refs/heads/main/wiki/...`,
+stripping the repo `wiki/` prefix so the local layout is `index.md` + `pages/*.md`.
+`app/core/wiki_setup.ts` owns the pure URL/tree/path helpers (`wikiDirFor()`, `parseWikiTree()`,
+`wikiRawUrl()`, `wikiLocalPath()`, `WIKI_INDEX_URL`); `app/commands/setup_wiki.ts` owns
+`runSetupWiki()`.
+
+- Direct call: an existing `<app_temp_dir>/wiki/index.md` is reused (prints how to refresh); `--force`
+  downloads a fresh copy. Downloads land in `<app_temp_dir>/wiki.staging-<pid>`; only after every
+  file (and `index.md`) arrived is the old folder renamed to `wiki.old-<pid>`, the staging folder
+  renamed into place, and the backup dropped. A failure removes staging, restores the old folder if
+  the install move failed, and never damages an existing wiki; exit `3` / `{ok:false}` on failure.
+- `setup all` ends with this step as **info-only**: it prints whether `<app_temp_dir>/wiki` exists
+  and tells the user to run `imc setup wiki [--force]`; it never downloads or touches the network
+  and never fails the run.
 
 > [!warning] Publishing follow-up
-> The raw README URLs assume the files at the repo root on `main`; the wiki URL assumes `/wiki` is
-> published. Checkouts that ship the files work offline; publishing both is a release task.
+> The raw README URLs assume the files at the repo root on `main`; the wiki raw URL assumes `/wiki`
+> is published. Checkouts that ship the files work offline; publishing both is a release task.
+> `setup wiki` needs the `/wiki` tree published at `main` on GitHub.
 
 ## Icarus.log diagnosis (0.2.167)
 
@@ -181,7 +208,7 @@ Every prompt (pack `--edit`, convert `--edit`, and each `help.*`) is a template 
 `info` map documents each template's purpose and placeholders; `imc help --prompts` prints that
 catalog (and `--prompts --json` emits `{key, what, placeholders, text}` per prompt). The prompt
 stays well under the Windows argv limit because the docs are referenced, never inlined; if it
-grows, prefer `{prompt_file}` in `ai_agents`. Sections:
+grows, prefer `{prompt_file}` in `harnesses`. Sections:
 
 - `CONTEXT` / `SCOPE` — this is the AI help session, not the CLI help; inspect first and don't change
   files until asked. In scope: using IMC (commands/flags/order, interpreting output, download →
@@ -228,5 +255,6 @@ Resolved from the retired `app/TODO_imc_help_command.md` design/handoff (impleme
 `--edit` debug handoff in 0.1.135; the optional question + `Icarus.log` diagnosis in 0.2.167; the
 internal OpenCode install `setup opencode now` in 0.2.195; `--latest` and the availability/local/version
 info output in 0.2.196; forced `--standalone` + local-config proof for the internal install/launch
-and the START question-tool instruction in 0.2.199).
+and the START question-tool instruction in 0.2.199; `setup wiki [--force]` and local-first
+`<app_temp_dir>/wiki/index.md` resolution in 0.2.201).
 

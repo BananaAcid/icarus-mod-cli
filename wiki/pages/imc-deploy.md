@@ -1,16 +1,22 @@
 ---
 type: entity
 area: deploy
-updated: 2026-12-12
-sources: [app-agents-md-2026-12-02, app-changelog-2026-12-02]
-as-of: 0.2.171
+updated: 2026-12-18
+sources: [app-agents-md-2026-12-02, app-changelog-2026-12-02, 2026-12-18-todos-ue4ss]
+as-of: 0.2.207
 ---
 
 # imc deploy (upload/copy without repacking)
 
-`imc deploy [<mod> ...] [--target [<target>] ...] [--compress [7z|zip] [--withpath]] [--name <base>] [--readme [<template>]]`
-moves **already-built** `.pak` artifacts to a folder or remote host. It never packs, merges or
-touches the game-data path; the pack flow's `--deploy` flag stays the copy-after-build shortcut.
+`imc deploy [<mod> ...] [--target [<target>] ...] [--compress [7z|zip]] [--withpath] [--name <base>] [--readme [<template>]]`
+moves **already-built** artifacts (`.pak` files and/or UE4SS component folders) to a folder or
+remote host. It never packs, merges or touches the game-data path; the pack flow's `--deploy` flag
+stays the copy-after-build shortcut. Since 0.2.206 a pure-UE4SS artifact (no `.pak`) is valid and
+components deploy to `ue4ss/Mods/<Name>/` with a core check (see
+[UE4SS components](#ue4ss-components-02206) and [UE4SS assets](imc-ue4ss-assets.md)). Since
+0.2.207 `--withpath` works with or without `--compress` (see the
+[layout matrix](#deploy-layout-matrix-02207)), local component deploys mirror-prune stale files,
+and inner archives with no deployable content are warned about instead of silently skipped.
 
 ## Grammar
 
@@ -27,23 +33,38 @@ touches the game-data path; the pack flow's `--deploy` flag stays the copy-after
 - `--secure` (deploy only) keeps ftp/ftps certificate verification on. The default **trusts** the
   server certificate, because mod servers commonly use self-signed or expired certs and a strict
   curl would abort the upload; the TLS session still encrypts the credentials.
-- `--withpath` is only valid together with `--compress` (it changes the archive layout, nothing
-  else); `--withpath` alone is a usage error.
+- `--withpath` is valid with or without `--compress` (it changes the target/archive layout only;
+  see the [layout matrix](#deploy-layout-matrix-02207)).
 - `--name` applies to one artifact: it is rejected with several `<mod>` operands, and at runtime
   with an artifact that contains more than one `.pak`.
 
 ## Resolution order (one artifact per `<mod>`)
 
-1. A typed path: a `.pak`, a folder containing `.pak`s, or an archive whose payload contains one.
-2. `pak_output_dir` (repacked).
-3. `extracted_dir` - valid only when the matching folder actually contains a `.pak`.
-4. `downloads_dir` - a direct `.pak` first; a downloaded `.EXMODZ`/`.zip` is unpacked to a temp
-   folder to find its `.pak` (unpacking, not repacking).
+1. A typed path: a `.pak`, a folder containing `.pak`s, or an archive whose payload contains one
+   (a packed container or `.bundle.zip` is unpacked to a temp dir; components come from the recipe
+   or the detector).
+2. `pak_output_dir` (repacked), plus the build's side `ue4ss/` components.
+3. `extracted_dir` - valid when the matching folder contains a `.pak` **or** UE4SS components
+   (`ue4ss/<Name>/`, `.imc-import.json` first).
+4. `downloads_dir` - a direct `.pak` first; a downloaded `.EXMODZ`/`.zip`/`.bundle.zip` is unpacked
+   to a temp folder to find its `.pak`s and components (unpacking, not repacking).
 5. An online `mods download` through the injected host callback.
 
-With no `<mod>`, deploy takes the newest `.pak` in `pak_output_dir` (the "last repacked mod").
+Zero paks with components present is a valid pure-UE4SS artifact; zero of both is the existing "no
+artifact" error. With no `<mod>`, deploy takes the newest `.pak` in `pak_output_dir` (the "last
+repacked mod").
 Several equally-good local candidates are listed and the mod fails; deploy never silently picks
 one. A readme is paired with the first `.pak` and uploaded as `<pak file name>.readme.md`.
+
+**Skipped inner archives (0.2.207, WP-5):** when a container/`.bundle.zip` is unpacked, every inner
+archive that yields no `.pak` and no UE4SS component (e.g. a spec/data-only `.EXMODZ` or
+`.patch.zip`, or an inner archive that could not be unpacked) is recorded. The root paks/components
+still deploy, deploy never repacks, and one human warning per artifact is printed on stderr
+(`Deploy: WARNING: <mod>: skipped inner archive(s) with no deployable .pak or UE4SS component
+(deploy never repacks): ...`). JSON `mods[].skippedArchives` lists the basenames (deduplicated,
+deterministic order) only when non-empty; the top-level archive itself is never recorded as skipped
+and a top-level archive with no paks/components keeps the existing resolution failure. `ok`/exit
+semantics are unchanged (attempted uploads still decide `0`/`1`/`2`).
 
 ## Targets and transports
 
@@ -75,12 +96,64 @@ Java-based Cyberduck resumes correctly, so it is the working transport for those
 fail with an install hint otherwise. `imc setup duckcli` only detects `duck` and prints install
 instructions - like `setup opencode`, it never installs anything and always exits `0`.
 
+## UE4SS components (0.2.206, 0.2.207)
+
+- Copy keeps `enabled.txt`, `config.lua`, `config.default.lua`, assets and READMEs; on update an
+  existing player `config.lua` is **kept** while the source `config.default.lua` is refreshed.
+  Loader/framework files are never copied. Deploy never edits `mods.txt`; a component without
+  `enabled.txt` prints the `add "<Name> : 1" to <mods.txt>` info line. A component with
+  `dlls/*.dll` warns `restart the game`.
+- **Mirror prune (0.2.207, WP-6):** a **local** component deploy makes `<Mods>/<Name>/` match the
+  source component: shipped files are copied/overwritten, files and empty subfolders the source no
+  longer ships are deleted, and every removal is logged (`Deploy: UE4SS <Name>: removed <N> stale
+  file(s): <rel>, ...`). A destination `config.lua` is **never pruned** (even when the source ships
+  none); a stale `config.default.lua` is removed. `Mods/` root, `mods.txt`, other mods and the core
+  are untouched; remote uploads have no prune. JSON `ue4ss[].removed` lists removed forward-slash
+  relative paths sorted, only when non-empty; copy returns `{target, files, keptPlayerConfig,
+  removed}` (`CopyComponentResult`).
+- **Core check (D2)**: only when components are carried, on local targets. Deploy never installs or
+  edits the core; it still copies the folders and prints exactly one core line: info
+  `UE4SS enabled (<ver>)` when the core is installed and managed (also `installed+legacy`/managed,
+  D-FIX-9 clarification); warn
+  `UE4SS is installed but not managed by imc - run: imc setup ue4ss now --force`, `UE4SS is not
+  deployed - the mod's Lua/C++ will not load; run: imc setup ue4ss now`, `UE4SS is incomplete - run:
+  imc setup ue4ss now --force` or `legacy UE4SS layout detected - run: imc setup ue4ss now` otherwise;
+  `partial` and `legacy+partial` rows are documented in
+  [UE4SS assets](imc-ue4ss-assets.md#deploy-core-check-d2).
+- Remote/server targets print one reminder line that the core must be installed on the server host
+  (`imc setup ue4ss`) and that Lua/C++ add-ons need UE4SS on server and players.
+- JSON adds `mods[].ue4ss:[{name,kind}]`, `mods[].skippedArchives` (non-empty only), top-level
+  `ue4ss:[{name,kind,target,ok,error?,removed?}]` (a compressed upload records the archive target;
+  `removed` non-empty only) and `core:{state, managed, version, command}` when components were
+  carried. Full rules: [UE4SS assets](imc-ue4ss-assets.md#deploying-components).
+
+### Deploy layout matrix (0.2.207)
+
+`<target>` is the local folder or remote base URL; `<Win64>` = `host.win64Dir`. The local game
+target is the configured `<Content>/Paks/mods` dir. Compressed archives are byte-for-byte the
+0.2.206 `makeArchive` behaviour.
+
+| flags | target | pak + readme | UE4SS component |
+| --- | --- | --- | --- |
+| `--compress --withpath` | any | archive at `<target>/<archive>`; inside `Icarus/Content/Paks/mods/<pak>` + `<pak>.readme.md` (pure-UE4SS readme at archive root) | inside archive: `Icarus/Binaries/Win64/ue4ss/Mods/<Name>/...` |
+| `--compress` | any | archive at `<target>/<archive>`; paks + readme at archive root | inside archive: `ue4ss/<Name>/...` |
+| no compress, `--withpath` | remote / local non-game | nested `<target>/Icarus/Content/Paks/mods/<pak>` + readme (pure-UE4SS readme `<target>/<readme>`) | remote `<target>/Icarus/Binaries/Win64/ue4ss/Mods/<Name>/...`; local copy + prune `<target>/Icarus/Binaries/Win64/ue4ss/Mods/<Name>/` |
+| no compress, `--withpath` | local game | flat `<target>/<pak>`, readme `<target>/<readme>` (ignores nesting) | `<Win64>/ue4ss/Mods/<Name>/` (copy + prune) |
+| no compress | remote / local non-game | `<target>/<pak>`, readme `<target>/<readme>` | remote `<target>/ue4ss/<Name>/...`; local copy + prune `<target>/ue4ss/<Name>/` (no `Mods/`) |
+| no compress | local game | flat `<target>/<pak>`, readme `<target>/<readme>` | `<Win64>/ue4ss/Mods/<Name>/` (copy + prune) |
+
+Local nested uploads create parent directories. Log lines show the target-relative upload name
+(e.g. `Deploy: Icarus/Content/Paks/mods/Alpha_P.pak -> <target>`), while `deployed[].artifact`
+stays the file basename. The four path levels are fixed - the flag does not mirror a custom
+`icarus_content_mod_path`.
+
 ## Compression
 
-`--compress` bundles the artifact's `.pak` files plus its readme inside one archive per artifact;
-the readme inside is `<pak>.readme.md`. The archive is written outside its staging folder (the
-staging folder is deleted before upload), and its temp name never leaks into the uploaded file
-name. An explicit `7z` without a 7-Zip binary is an error; only the bare form may fall back to zip.
+`--compress` bundles the artifact's `.pak` files, UE4SS component folders and its readme inside one
+archive per artifact; the readme inside is `<pak>.readme.md`. The archive is written outside its
+staging folder (the staging folder is deleted before upload), and its temp name never leaks into the
+uploaded file name. An explicit `7z` without a 7-Zip binary is an error; only the bare form may fall
+back to zip.
 
 The default archive base drops `.pak` **and** a trailing `_P` (`IMC_Merged_Mod_P.pak` →
 `IMC_Merged_Mod.7z`). `--name <base>` overrides it, for a compressed archive and for a bare `.pak`
@@ -96,10 +169,10 @@ and `<basename>` (both the default base: the pak stem without `.pak` and a trail
 dot). A bare `--readme` means `<basename>.md`; `--readme "<name>.md"` produces the full-name sidecar
 (e.g. `Icarus server modpack - w261.7z.md`). A missing readme is reported, never invented.
 
-`--withpath` (compress only) stores the pak files and the readme under
-`Icarus/Content/Paks/mods/` inside the archive, so extracting the archive at the game (or server)
-root installs the mod directly; without it the archive payload stays flat. The four path levels
-are fixed - the flag does not mirror a custom `icarus_content_mod_path`.
+`--withpath` uses the game-root layout in both compressed and uncompressed modes: with
+`--compress` inside the archive, without it nested under the target folder (see the
+[layout matrix](#deploy-layout-matrix-02207)). Without `--withpath` paks/readme stay at the
+archive/target root and components go to `ue4ss/<Name>/...`.
 
 ## Credentials
 
@@ -110,21 +183,25 @@ errors additionally scrubbed). Transfers happen with the credential-bearing URL;
 ## Output and exit codes
 
 - Human lines go to stdout, warnings/errors to stderr (normal `--json` split).
-- `--json` is ONE final `{ok, command:"deploy", withPath, name, readme, week, targets[], mods[], deployed[], errors[], engine?}` document.
-  `engine` (the cached `imc status` fingerprint) is present only when a target is the configured game
-  mods dir; a `refuse` verdict prints a "may not load in this game build" warning. URL/folder uploads
-  omit it.
+- `--json` is ONE final `{ok, command:"deploy", withPath, name, readme, week, targets[], mods[], deployed[], errors[], engine?}` document
+  (0.2.206 adds `mods[].ue4ss`, top-level `ue4ss` and, when components were carried, `core`; see
+  [UE4SS components](#ue4ss-components-02206); 0.2.207 adds non-empty-only `mods[].skippedArchives`
+  and `ue4ss[].removed`). `engine` (the cached `imc status` fingerprint)
+  is present only when a target is the configured game mods dir; a `refuse` verdict prints a "may
+  not load in this game build" warning. URL/folder uploads omit it.
 - Exit `0` all uploads succeeded, `1` nothing deployed (or a usage error), `2` partial success.
 
 ## Code and wiring
 
 `app/commands/deploy.ts` owns the grammar check (`deployCommandProblem`), the artifact resolver,
 target classification, curl/ssh/scp/sftp/duck uploads, compression, `runDeployCommand()` and the
-shared `--name` resolver (`resolveNamedBase()`, also used by `imc pack`). It
-follows the [command-module contract](imc-module-layout.md#module-boundaries): no `main.ts` import; paths,
-the sevenzip setting and the online downloader arrive through `DeployHostContext`. `main.ts` keeps
-the head parse, the `--target`/`--compress`/`--withpath`/`--name`/`--readme` flags, the
-cross-command guard, `DEPLOY_HOST`, the `MAIN_COMMANDS` entry and the `setup duckcli` step.
+shared `--name` resolver (`resolveNamedBase()`, also used by `imc pack`). UE4SS copy/core helpers
+live in `app/platform/ue4ss_deploy.ts` (`componentHasCppDll()`, `copyUe4ssComponent()`,
+`ue4ssCoreCheck()`) and the detector in `app/platform/ue4ss_mod_folders.ts`. It follows the
+[command-module contract](imc-module-layout.md#module-boundaries): no `main.ts` import; paths, the sevenzip
+setting and the online downloader arrive through `DeployHostContext`. `main.ts` keeps the head parse,
+the `--target`/`--compress`/`--withpath`/`--name`/`--readme` flags, the cross-command guard,
+`DEPLOY_HOST`, the `MAIN_COMMANDS` entry and the `setup duckcli` step.
 
 ## Verification
 
@@ -140,4 +217,7 @@ bare `.pak`, `--readme` uploads a separate sidecar (`<name>`/`<basename>`/`<ext>
 `<version>` fails, `--secure` is refused outside deploy, and `user:pass@` never appears in target
 lines, errors or JSON. An `ftps://` target against a closed port reports both the implicit and the
 explicit-TLS attempt. Pinned by `tests/probe_deploy.mjs` (34 checks); `probe_command_golden` is
-re-pinned (26/26) and `probe_command_help` passes (310/310).
+re-pinned (26/26) and `probe_command_help` passes (310/310). The 0.2.206 UE4SS deploy paths (split
+copy, player `config.lua` kept / `config.default.lua` refreshed, core check info/warn lines,
+`--compress --withpath` layouts, pure-UE4SS artifact, remote reminder) are pinned end-to-end by
+`tests/probe_ue4ss_pack_e2e.mjs` (S6/S7), with units in `tests/test_ue4ss_units.mjs`.

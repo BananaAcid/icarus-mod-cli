@@ -1,9 +1,9 @@
 ---
 type: entity
 area: repos
-updated: 2026-12-16
-sources: [app-agents-md-2026-12-02, app-changelog-2026-12-02, 2026-12-04-todo-download-nxm-nexus]
-as-of: 0.2.191
+updated: 2026-12-18
+sources: [app-agents-md-2026-12-02, app-changelog-2026-12-02, 2026-12-04-todo-download-nxm-nexus, 2026-12-18-todos-ue4ss]
+as-of: 0.2.206
 ---
 
 # Repo sources, parsers, and IMM merge options
@@ -173,7 +173,7 @@ source and the listing names all of them.
 | `repos_cache.json` | merged, pair-deduped list `{repos: [{url, type, registries}], fetchedAt}` (window: `repo_cache_timeout`); `registries` holds entry keys; a cache missing an active key is rebuilt from the live sources |
 | `modinfo_cache/<owner>__<repo>.json` | per-repo modinfo (other parsers: `<base>.<repoid>.json`) |
 | `files_cache/nmr/<gameId>-<modId>.json` | one Nexus mod's file list (lazy, only at download) |
-| `readme_cache/nmr/<gameId>-<modId>.txt` | one Nexus mod's converted description (lazy, only at `--readme`) |
+| `readme_cache/nmr/<gameId>-<modId>.txt` | one Nexus mod's description converted to Markdown (lazy, only at `--readme`) |
 | `readme_cache/...` | per-repo readme; `cfr` also writes one slice per release |
 
 `readLocal` (`lrf`, `cfr`, `nmr`) means a LIVE registry is re-read by the merged-list builder instead
@@ -230,9 +230,18 @@ Discovery is **anonymous** (verified live 2026-12-03); only the download link ne
   `nexusGameId` / `nexusModId` and the `nexusAdultContent` flag. **No per-mod request happens while
   listing.**
 - `--readme` is lazy and per mod: `modReadme` asks the anonymous `mod(modId, gameId)` query for the
-  full `description` (not the short `summary`), converts the HTML-ish text (`<br />`, block tags,
-  list items, entities) to plain text, and caches it under `readme_cache/nmr/<gameId>-<modId>.txt`.
-  When the description is empty or unreadable it falls back to the listing `description` (summary).
+  full `description` (not the short `summary`), normalizes it to Markdown with
+  `nmrDescriptionToReadme` and caches the result under `readme_cache/nmr/<gameId>-<modId>.txt`.
+  Nexus serves descriptions as BBCode (`[b]`/`[i]`/`[s]`/`[u]`, `[url=…]`, `[img]`, `[youtube]`,
+  `[list]`/`[list=1]`/`[*]…[/*]`, `[quote]`, `[heading]`, `[line]`, `[code]`, `[spoiler]`,
+  `[size]`/`[color]`/`[font]`/`[center]`) mixed with `<br />`, HTML block tags and entities. The
+  converter maps emphasis to `**`/`*`/`~~`, lists to bullets/numbers (nested lists indented,
+  `[list=N]` starting at N), links/images to `[](…)`, quotes to `>`, headings to `##`, `[line]` to
+  `---`, `[code]` to a fenced block (content literal; `<br />`/entities inside decoded), drops
+  cosmetic wrappers while keeping their text, turns HTML `<li>` into bullets, strips leftover tags,
+  decodes entities AFTER stripping (an escaped `&lt;b&gt;` stays literal), preserves unknown
+  bracketed text and collapses blank runs. When the description is empty or unreadable it falls back
+  to the listing `description` (summary).
 - An `nmr` entry's primary mod id is `nexusmods/<modId>` (e.g. `nexusmods/429`); the bare numeric id
   stays a secondary match spelling, so `id:429` keeps working.
 - `resolveFileUrl` runs only at download. Marker/short link: one anonymous `modFiles(modId, gameId)`
@@ -316,8 +325,8 @@ separate map, EXMOD-as-the-repo-document.
 - **Hard error**: a REMOTE document declaring `file://` references is rejected — a remote repo cannot
   point at local files.
 - **`.EXMOD` is a mod FILE now**: `pickModFile` keeps `exmod` behind all archive containers in the
-  current ladder (`exmodz > zip > modpackz > patchzip > patch7z > modpack7z > 7z > exmod > pak >
-  nexus > …`) because an archive beside it is always the richer choice. See
+  current ladder (`exmodz > bundlezip > zip > modpackz > patchzip > patch7z > modpack7z > 7z > exmod >
+  pak > nexus > …`) because an archive beside it is always the richer choice. See
   [mod resolution](imc-mod-resolution.md#pickmodfile-multi-file-mods).
 
 ## Source

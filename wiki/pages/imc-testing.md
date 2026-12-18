@@ -1,9 +1,9 @@
 ---
 type: entity
 area: testing
-updated: 2026-12-16
-sources: [app-agents-md-2026-12-02, app-changelog-2026-12-02]
-as-of: 0.2.198
+updated: 2026-12-18
+sources: [app-agents-md-2026-12-02, app-changelog-2026-12-02, 2026-12-18-todos-ue4ss]
+as-of: 0.2.207
 ---
 
 # Testing and environment cheat sheet
@@ -37,14 +37,22 @@ bun tests\<name>.mjs                 # individual test / probe
   next real regression.
 - Backend-specific probes live under `tests/ue4/` (the Rust wasm backend) and `tests/ue5/` (the
   embedded UAssetAPI bundle); the shared engine-gate/fingerprint/pak gates stay at `tests/`.
+- UE4SS assets (components, bundles, extraction normalization, repack side carry, deploy + core
+  check, loader filter/extraction drop, copy-as-is/contiguous numbering/pure-UE4SS contributor,
+  no-merge bundle children, mirror prune, skipped inner archives, layout matrix) have a pure unit
+  gate (`tests/test_ue4ss_units.mjs`, 67 checks) and an offline CLI e2e vector probe
+  (`tests/probe_ue4ss_pack_e2e.mjs`, 179 checks S1-S7 + S4b) running under `temp/` with a sandbox
+  repak and the real dump read-only; never the real game folder. Deploy e2e is
+  `tests/probe_deploy.mjs` (56 checks); the deploy grammar unit gate `tests/test_deploy_command.mjs`
+  is 13. Rules: [UE4SS assets](imc-ue4ss-assets.md).
 - Spawning probes use `process.execPath` (== `bun`), never a literal runtime name.
-- The AI help session has a unit gate (`tests/test_command_help.mjs`), the `ai_agents` launcher
-  unit gate (`tests/test_agent_cmd.mjs`: tokenizer, placeholders, `cmd`-array/`&&` chains) and an
-  offline e2e gate (`tests/probe_command_help.mjs`) — contract on
+- The AI help session has a unit gate (`tests/test_command_help.mjs`), the `harnesses` launcher
+  unit gate (`tests/test_harness_cmd.mjs`: tokenizer, placeholders, `cmd`-array/`&&` chains) and an
+  offline e2e gate (`tests/probe_command_help.mjs`) - contract on
   [help session](imc-help-session.md). The e2e `--config` overlay must override **every** seeded
-  `ai_agents` name with a missing command: the overlay's array is key-merged by `name`, so one fake
+  `harnesses` name with a missing command: the overlay's array is key-merged by `name`, so one fake
   entry does not remove the installed opencode entries. The seeded names are derived from
-  `package.json` `config.ai_agents`, so a new default harness is covered automatically.
+  `package.json` `config.harnesses`, so a new default harness is covered automatically.
   `probe_command_json_v0109.mjs` also covers `help --json` / `help --no-wait`. The internal OpenCode
   installer has its own offline gates: `tests/test_opencode_setup.mjs` (pinned asset map/config),
   `tests/test_setup_opencode.mjs` (info vs `now` flow with a fake SetupHost: external + local
@@ -180,7 +188,7 @@ gist lists, caches, `imc repos` echo and sidecar URLs stay byte-verbatim. It han
 | kind | check |
 | --- | --- |
 | `.pak` | structured check via the backend's info/list exit — a pak's backing store STARTS WITH zero bytes (the index is in the file tail), so never check offset 0 for a magic |
-| zip-shaped (`.exmodz` / `.MODPACKZ` / `.zip` / `.patch.zip`) | `PK` signature at offset 0 |
+| zip-shaped (`.exmodz` / `.MODPACKZ` / `.zip` / `.patch.zip` / `.bundle.zip`) | `PK` signature at offset 0 |
 | 7z-shaped (`.7z` / `.patch.7z` / `.MODPACK7z`) | 7z signature `37 7A BC AF 27 1C` at offset 0 |
 
 Failure → `File verification failed: <path> - <reason>` on stderr, no unpacking. Sidecars are

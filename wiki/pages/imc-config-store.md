@@ -1,9 +1,9 @@
 ---
 type: entity
 area: config
-updated: 2026-12-16
+updated: 2026-12-17
 sources: [app-agents-md-2026-12-02, app-changelog-2026-12-02]
-as-of: 0.2.195
+as-of: 0.2.205
 ---
 
 # Config store and caches
@@ -133,6 +133,16 @@ to the defaults survive regeneration verbatim — store-only user keys are never
 | **Fully-async caches** | cache read paths run on `fs.promises`; the sync side (`writeFileAtomic`) is deliberately still synchronous so an atomic rename never interleaves |
 | **Freshness short-circuit** | non-empty defaults with `package.json` touched <5 min ago, or a non-empty store touched <5 min ago, skips probing and rewriting. A fresh-but-EMPTY store does not short-circuit |
 | **Pre-CFG bindings** | `resolveAppTempDir`/`APP_TEMP` read `resolveConfigRaw(key)` = defaults ⊕ store, never the `--config` overlay |
+
+## UE4SS keys (0.2.205)
+
+`ue4ss_core_version` (default `"4.0.0"`) pins the core release for `setup ue4ss`; only `"4.0.0"` is
+supported and any other value exits `1` before anything is written. `ue4ss_win64_dir` (default
+`null`) overrides the `<icarus_content_path>\..\Binaries\Win64` folder derived for `setup ue4ss`; an
+explicit value is used as-is and never rewritten by the app. Both are plain config keys (no temp
+sub-folder); the command's record `<app_temp_dir>/installs/icarus/ue4ss-core.json`, history
+`<app_temp_dir>/installs/history.jsonl` and backups `<app_temp_dir>/backups/ue4ss-loader/` live
+under the temp root directly.
 
 ## Discovery
 

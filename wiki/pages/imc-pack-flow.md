@@ -1,9 +1,9 @@
 ---
 type: entity
 area: pack
-updated: 2026-12-16
-sources: [app-agents-md-2026-12-02, app-changelog-2026-12-02, 2026-12-06-todos-repackability]
-as-of: 0.2.199
+updated: 2026-12-18
+sources: [app-agents-md-2026-12-02, app-changelog-2026-12-02, 2026-12-06-todos-repackability, 2026-12-18-todos-ue4ss]
+as-of: 0.2.206
 ---
 
 # Pack flow, naming, modbundles and extraction
@@ -17,16 +17,19 @@ Builds `repack_build/<buildName>/Icarus/Content/`, merges, packs via repak (prim
 
 ### Container output (`imc pack`, 0.2.169)
 
-`imc pack <mods> --type <none|minimal|exmod|mixed|patch>` is **not** a repack mode: it is a separate
-command that runs the same merge (`runPackFlow()` with `PackTarget = 'container'`) and serializes the
-finished tree into one of the seven containers (`.EXMODZ`/`.zip`/`.patch.zip`/`.MODPACKZ`/`.patch.7z`/
-`.MODPACK7z`/`.7z`, chosen by envelope-only `--container`; defaults `.EXMODZ`/`.MODPACKZ`/
-`.patch.zip`), stopping before the response file, the pak backend, the merged `.md` and `--deploy`.
-No pak tool is required (the engine gate still runs), and the `--recoverable` mode names are reused
-as the type vocabulary but are never accepted as flags. Single-mod runs force the merged artifact set
-so the source spec/script never leaks into the container. Grammar, the per-type content matrix, the
-container matrix, identity/`--name`, `--with-data`, refusals and the JSON document live on
-[pack command](imc-pack-command.md). Every container is a first-class archive kind everywhere
+`imc pack <mods> --type <none|minimal|exmod|mixed|patch|bundle>` is **not** a repack mode: it is a
+separate command that runs the same merge (`runPackFlow()` with `PackTarget = 'container'`) and
+serializes the finished tree into one of the eight containers (`.EXMODZ`/`.zip`/`.patch.zip`/
+`.bundle.zip`/`.MODPACKZ`/`.patch.7z`/`.MODPACK7z`/`.7z`, chosen by envelope-only `--container`;
+defaults `.EXMODZ`/`.MODPACKZ`/`.patch.zip`/`.bundle.zip`), stopping before the response file, the
+pak backend, the merged `.md` and `--deploy`. `--type bundle` is the exception to "same merge": it
+skips the cross-mod merge and emits one numbered per-mod archive plus root UE4SS folders and
+`.bundle.json`. No pak tool is required (the engine gate still runs), and the `--recoverable` mode
+names are reused as the type vocabulary but are never accepted as flags. Single-mod runs force the
+merged artifact set so the source spec/script never leaks into the container. Grammar, the per-type
+content matrix, the container matrix, identity/`--name`, `--with-data`, refusals and the JSON
+document live on [pack command](imc-pack-command.md); UE4SS components and bundles on
+[UE4SS assets](imc-ue4ss-assets.md). Every container is a first-class archive kind everywhere
 (`unpack`, `mods extract`, name resolution, deploy probing); 7z containers need 7-Zip.
 
 **`runPackFlow()` is the only merge implementation.** `pack` reuses the same resolve → payload →
@@ -58,10 +61,14 @@ installed, `setup repak` now prints the installed `repak --version` next to the 
 auto-update). `setup repak --check` is the read-only form (exit `0` match, `3` missing/mismatch,
 `--json` carries `installed`/`pinned`/`matches`); `--force` removes the binary and re-downloads the
 pin. The two are separate runs: `--check` is read-only, so `--check --force` is refused (exit `1`).
-`--force` is accepted by `setup data`/`all`/`repak` and `setup opencode now` only (0.1.141;
-`uassetapi` dropped out in 0.1.145 when it became report-only; `opencode` gains it with `now` in
-0.2.195); `--latest` is accepted by `setup opencode now` only (0.2.196). Every other setup target has
-no `--force` switch and rejects it rather than ignoring it.
+`--force` is accepted by `setup data`/`all`/`repak`/`wiki`/`ue4ss` and `setup opencode now` only
+(0.1.141; `uassetapi` dropped out in 0.1.145 when it became report-only; `opencode` gains it with
+`now` in 0.2.195; `ue4ss` in 0.2.205, where `now` installs/repairs with `force:false` and
+`now --force`/bare `--force` replace unmanaged/partial files); `--latest` is accepted by
+`setup opencode now` only (0.2.196); `--uninstall` is accepted by `setup ue4ss` only (0.2.205);
+`now` is accepted by `setup opencode` and `setup ue4ss` only (0.2.205 for `ue4ss`, refused on other
+targets and with `--uninstall`). Every other setup target has no `--force` switch and rejects it
+rather than ignoring it.
 
 ### Engine and pak gate (0.1.136)
 
@@ -121,6 +128,15 @@ The full design record (IMM ground truth, the 0.1.155 audit, decisions D1-D21 an
   `convert-report.md`/`.json` (imc's own diagnostics written beside a converted folder) are skipped
   too, so a converted folder's pak carries the patched tables (plus the build-level spec), not its
   metadata.
+- **UE4SS components are split out (0.2.206)**: `ue4ss/<Name>/`, `UE4SS Mods/<Name>/`,
+  `<...>/ue4ss/Mods/<Name>/` and detected component folders are excluded from the payload copy and
+  never enter the `.pak`. A plain repack carries them beside the build at
+  `<app_temp>/repack_build/<build>/ue4ss/<Name>/` (info line `UE4SS components carried (N): ... -
+  they are not inside the pak`); `--deploy` copies them and runs the core check. Container output
+  re-emits them per the pack layouts (`.modpack.json` `ue4ss` / `.bundle.json` / detector). Bundle
+  inputs attribute root components per child via `.bundle.json` (packing one extracted child
+  inherits only its attributed folders; unknown attribution warns and includes none). Details:
+  [UE4SS assets](imc-ue4ss-assets.md#repack).
 
 ### Merged recipe (`.modpack.json`, P1 2026-12-06)
 
@@ -129,6 +145,9 @@ The full design record (IMM ground truth, the 0.1.155 audit, decisions D1-D21 an
   spec + script). The recipe is build metadata — never payload, never copied next to the pak, never
   deployed, and always regenerated from the build's actual sources (an input's recipe is read as
   that pak's recipe, then discarded). It is written regardless of `pack_modmeta`.
+- **UE4SS recipe key (0.2.206)**: a container that carries root `ue4ss/<Name>/` folders adds
+  `ue4ss: [{name, kind}]`; a container without components keeps the recipe unchanged. Extraction
+  canonicalizes these folders to `ue4ss/<Name>/` and writes `.imc-import.json`.
 - **Recorded per constituent** (`rank` order): `modName` (resolved extracted-folder basename, equal
   to `Mods[].ModName`), `displayName`, `fileName`, `modid` (CrystalFerrai `mod.info` id), `patched`,
   `version`, `week`, `specSha256`, `channels` (`EXMOD`/`LaanpScript`/`CrystalFerraiPatch`/`Payload`),
@@ -341,6 +360,12 @@ autoExtract get it.
   `*.pak` and `.modbundle.json`; a final build-tree sweep deletes stray `.pak` files before packing.
 - **Failure is fatal**: a corrupt embedded archive fails `extractModArchive`; it is never silently
   skipped as payload.
+- **UE4SS components (0.2.206)**: every extraction path detects components before flattening and
+  normalizes them to canonical `ue4ss/<Name>/` at the extracted root (`ue4ss/` is reserved and never
+  flattened/collapsed; `UE4SS Mods/` and `ue4ss/Mods/` buckets are stripped, bundle child `NN_`
+  prefixes are stripped while `.modbundle.json` keeps the real folder); buckets left empty are
+  removed; identical folders dedupe, differing ones warn first-wins and are listed in
+  `.imc-import.json`. Extraction is idempotent. Details: [UE4SS assets](imc-ue4ss-assets.md#extraction).
 
 ## Archive extraction backends (v1.0.0.44 — NO PowerShell)
 
@@ -367,7 +392,8 @@ rejects `.EXMODZ` by extension, so that rung could never handle the format that 
   lacks the LZMA codec (measured), so the standalone `7zr.exe` asset is the reliable route. Both the
   archive and `7zr.exe` downloads show the shared live `Downloading 7-Zip <ver> ...` /
   `Downloading 7-Zip 7zr.exe ...` TTY stderr progress line (also used by `setup repak`,
-  `setup unrealpak` and `setup opencode now`).
+  `setup unrealpak`, `setup opencode now` and `setup ue4ss now`/`--force` as
+  `Downloading UE4SS <ver> ...`).
   `find7zBinaryIn` prefers `x64/7za.exe`, excludes `7zr.exe` (cannot read zip), breaks ties by
   wanted-name order.
 
@@ -425,12 +451,12 @@ is a RECORD: not deleted on cancel, not consumed on continue.
 
 ### `--edit` → `e` AI launch
 
-The harness list is config-driven (`config.ai_agents`, entries `{name?, detect?, cmd}`). The seeded
-defaults ARE the bundled `package.json` `config.ai_agents` (copied at startup into
-`AI_AGENT_DEFAULTS`, so there is no second hand-kept list); the runtime reads the config list only
+The harness list is config-driven (`config.harnesses`, entries `{name?, detect?, cmd}`). The seeded
+defaults ARE the bundled `package.json` `config.harnesses` (copied at startup into
+`HARNESS_DEFAULTS`, so there is no second hand-kept list); the runtime reads the config list only
 and falls back to the single built-in `OpenCode` entry (`<fix:opencode> --prompt {prompt}`) when the
-list is absent/unusable. `IMC_AIAGENT_CMD` (one valid JSON object of the same entry shape) prepends
-an agent for that run; invalid JSON or a non-object warns and is ignored. `cmd` is a command TEMPLATE
+list is absent/unusable. `IMC_HARNESS_CMD` (one valid JSON object of the same entry shape) prepends
+a harness for that run; invalid JSON or a non-object warns and is ignored. `cmd` is a command TEMPLATE
 tokenized outside quotes (a multi-line prompt is ONE argv element, no shell); placeholders `{prompt}`
 and `{prompt_file}` substitute per token; a template with no placeholder appends the prompt last.
 Malformed entries warn once and drop; list order = launch priority. Each spawned command receives
@@ -474,7 +500,7 @@ template with no placeholder appends `{prompt}` to the **last** command only, an
 probe uses only the **first** command's exe (`exeToken`, also the default `name`). The PowerShell
 fallback runs per-segment (`& exe args` lines with an `$LASTEXITCODE` guard between them, same
 stop-on-failure rule; an exact `{prompt}` token becomes a here-string at its position). Tokenizer,
-substitution, chain split and normalization live in `app/core/ai_agent_cmd.ts` (leaf, no imports).
+substitution, chain split and normalization live in `app/core/harness_cmd.ts` (leaf, no imports).
 
 Seeded harness names (bundled `package.json`, launch priority): `OpenCode` and `OpenCode mini`
 (`<fix:opencode>` placeholders; `detect: false` until a CLI resolves), `Baio`, `Claude`, `Codex`,

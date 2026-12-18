@@ -1,9 +1,9 @@
 ---
 type: entity
 area: overview
-updated: 2026-12-16
+updated: 2026-12-17
 sources: [app-agents-md-2026-12-02, app-codemap-2026-12-02, app-changelog-2026-12-02]
-as-of: 0.2.198
+as-of: 0.2.201
 ---
 
 # imc — Icarus mod-manager CLI
@@ -45,7 +45,7 @@ Do not trust `node --check` on `.ts` — it reported success on files Bun refuse
 | `imc deploy [<mod> ...] [--target [<target>] ...]` | upload/copy already-built `.pak`s without repacking (see [deploy](imc-deploy.md)) |
 | `imc mods list\|search\|download\|extract\|update\|meta` | registry browsing and the local mod store |
 | `imc convert <mod>` | derive CrystalFerrai `.patch` / `.EXMOD` from a mod's whole table dumps or cooked assets |
-| `imc setup <step>` | environment setup (imc-handler, 7zip, repak, data, specs, registry, repos, mods, migrate, mergeoptions); `setup opencode` reports the external + local internal installs/versions, marks the one in use, and prints the short `Then set it up:` steps when found or full instructions/install hints when missing; `setup duckcli` prints instructions only (`setup opencode now [--latest]` installs the pinned/latest internal OpenCode copy); `setup imc-handler` registers `imc://` (see [url handler](imc-url-handler.md)) |
+| `imc setup <step>` | environment setup (imc-handler, 7zip, repak, data, specs, registry, repos, mods, migrate, mergeoptions, ue4ss); `setup opencode` reports the external + local internal installs/versions, marks the one in use, and prints the short `Then set it up:` steps when found or full instructions/install hints when missing; `setup duckcli` prints instructions only (`setup opencode now [--latest]` installs the pinned/latest internal OpenCode copy); `setup wiki [--force]` downloads the repo `wiki/` into `<app_temp_dir>/wiki` (info-only at the end of `setup all`); `setup imc-handler` registers `imc://` (see [url handler](imc-url-handler.md)); `setup ue4ss [now] [--force] [--uninstall]` status/`now` install-repair/bare `--force` install/uninstall of the pinned UE4SS 4.0.0 core in the v4 layout (see [UE4SS support](imc-ue4ss-support.md)) |
 | `imc help` \| `imc ai` | **AI help session** (not the CLI help): path-aware prompt + pause, `e` launches a configured AI |
 | `imc --help` / `-h` / `-?` | the **CLI help** — the one-screen command reference |
 | `imc unpack <pak>` | unpack a pak |

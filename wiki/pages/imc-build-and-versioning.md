@@ -1,9 +1,9 @@
 ---
 type: entity
 area: build
-updated: 2026-12-16
+updated: 2026-12-18
 sources: [app-agents-md-2026-12-02, app-changelog-2026-12-02]
-as-of: 0.2.199
+as-of: 0.2.206
 ---
 
 # Build, versioning and file discipline
@@ -59,11 +59,13 @@ checkout, `imc.cmd` (`cmd.exe`) and `imc.ps1` (PowerShell) are development conve
   `compile.aot: true`, `minify: true`, `compile.trim.remove`, `compile.functionSource: false`,
   `compile.disallowCodeGenerationFromStrings: true`, `compile.windows`. `--no-trim-remove` keeps the
   plain `bun compile --trim` path. Older Bun falls back to plain `bun build --compile`.
-- **`trim.remove` is 11 entries** (image, glob, cookie, s3, terminal, source-maps, profiler,
-  process-report, brotli, udp, ipc). `serve`, fetch/websocket/sockets, spawn, process-kill, crypto
-  **and `dns`** are deliberately KEPT — removing `serve` broke `imc start mcp` (Streamable HTTP
-  binds with `Bun.serve`: `ERR_FEATURE_REMOVED` at runtime, fixed 0.2.184), and removing `dns` broke
-  `node:https` hostname lookups, both in the compiled binary. `remove` is an assertion, not a proof:
+- **`trim.remove` is 10 entries** (glob, cookie, s3, terminal, source-maps, profiler,
+  process-report, brotli, udp, ipc). `serve`, fetch/websocket/sockets, spawn, process-kill, crypto,
+  **`dns`** **and `image`** are deliberately KEPT — removing `serve` broke `imc start mcp`
+  (Streamable HTTP binds with `Bun.serve`: `ERR_FEATURE_REMOVED` at runtime, fixed 0.2.184),
+  removing `dns` broke `node:https` hostname lookups, and removing `image` broke WebP decoding for
+  `imc mods "<term>" --image`/`-i` (Bun.Image), all in the compiled binary. `remove` is an assertion, not
+  a proof:
   a wrong entry still builds, so the smoke test must cover spawn (pack/extract), https (listing),
   `node:crypto` (`--edit`), raw TTY keys and `start mcp` (the smoke check spawns
   `start mcp --port 0` and waits for the `Streamable HTTP on http://…` bind line).

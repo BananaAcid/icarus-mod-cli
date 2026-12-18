@@ -1,9 +1,9 @@
 ---
 type: entity
 area: portable
-updated: 2026-12-16
+updated: 2026-12-17
 sources: [app-agents-md-2026-12-02, app-changelog-2026-12-02]
-as-of: 0.2.199
+as-of: 0.2.200
 ---
 
 # Portable and offline use
@@ -87,7 +87,7 @@ prints the merged source list. Types and the `mij`/`mir`/`cfr` parsers:
 
 ## AI help with a local model (OpenCode + Ollama)
 
-`imc help` / `imc --edit` launch an entry from `config.ai_agents`; the prompt is passed with
+`imc help` / `imc --edit` launch an entry from `config.harnesses`; the prompt is passed with
 `{prompt}` or `{prompt_file}`. A local model keeps the whole session offline:
 
 1. Install [Ollama](https://ollama.com), pull a coding model, and start it:
@@ -105,11 +105,11 @@ prints the merged source list. Types and the `mij`/`mir`/`cfr` parsers:
 
    For a remote/proxied Ollama, set `providers.ollama.settings.baseURL` to its OpenAI-compatible
    URL including `/v1`. No OpenCode account is needed for local models.
-3. Add a matching `ai_agents` entry to `config.json`:
+3. Add a matching `harnesses` entry to `config.json`:
 
    ```json
    {
-     "ai_agents": [
+     "harnesses": [
        { "name": "opencode (local)", "cmd": "opencode run {prompt}" }
      ]
    }
