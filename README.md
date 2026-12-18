@@ -104,13 +104,14 @@ It creates merged mods compatible to [Jimk72/Icarus-Mod-Manager](https://github.
 - 🗹 mod search with image output
 - 🗹 nexusmods description to markdown
 - 🗹 wiki download for faster local AI help
-- ☐ UE4SS (for UE4 + UE5) support and UE4SS mods support
-- ☐ Icarus Starlink Mod Manager compatible mod packing / mod installation (repacking == merging)
+- 🗹 UE4SS (for UE4 + UE5) support and UE4SS mods support
+- 🗹 Icarus Starlink Mod Manager compatible mod packing / mod installation (repacking == merging)
 - ☐ nexusmods non-premium: easier download
+    - ☐ maybe browser rendered in terminal (Links2 does not work -> no JS, https://github.com/fathyb/carbonyl is missing windows support 🤷‍♂️) 
     - ☐ possible to register IMC for nxm:// links (NexusMods protocol)
-- ☐ a TUI
 
 **future options**
+- ☐ a TUI
 - ☐ Maybe a WebUI + App window
 - ...
 
