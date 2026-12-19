@@ -27,11 +27,12 @@ It creates merged mods compatible to [Jimk72/Icarus-Mod-Manager](https://github.
   - .PAK files
   - Laanp Script (natively, IMM does not)
   - CrystalFerrai patch (natively, IMM does not)
-  - Mixed Mods (.EXMOD + CrystalFerrai patch files + pak within one zip/EXMODZ) (IMM does not)
+  - UE4SS mod containing mods (natively, IMM does not)
+  - Mixed Mods (.MODPACKZ -> .EXMOD + CrystalFerrai patch files + UE4SS + pak within one zip/EXMODZ) (IMM does not)
   - Mod Pack (.PAK with multiple mods merged and .exmod, like IMM Merged Mod)
   - Mod Bundles (zip with multiple packed mods) as one mod (natively, IMM does not)
   - MergeOptions (IMM's specific options that patch into the final merged mods, just handled as extra mods but compatible with IMM's exmods in PAKs)
-- Vortex/NexusMods downloaded Icarus mods are supported as well (these are default pak files), just move them to IMC's download folder then remove them from the game
+- NexusMods downloaded Icarus mods are supported as well (these are default pak files), just move them to IMC's download folder then remove them from the game
 - merges all content like folders (IMM looses some folders on merging sometimes, like UI folders)
 - supports downloading and searching for mods from the same repos as IMM
 - additionally supports an open mod author repo listing, Independent of any mod manager author [Gist Registry: Icarus Mod Repo List](https://gist.github.com/BananaAcid/5dc703c5cf73a41291bdcee400a8ca38)
@@ -105,10 +106,10 @@ It creates merged mods compatible to [Jimk72/Icarus-Mod-Manager](https://github.
 - 🗹 nexusmods description to markdown
 - 🗹 wiki download for faster local AI help
 - 🗹 UE4SS (for UE4 + UE5) support and UE4SS mods support
-- 🗹 Icarus Starlink Mod Manager compatible mod packing / mod installation (repacking == merging)
-- ☐ nexusmods non-premium: easier download
-    - ☐ maybe browser rendered in terminal (Links2 does not work -> no JS, https://github.com/fathyb/carbonyl is missing windows support 🤷‍♂️) 
-    - ☐ possible to register IMC for nxm:// links (NexusMods protocol)
+- 🗹 Icarus Starlink Mod Manager compatible mod packing / mod installation (repacking == merging -> mod bundles)
+- 🗹 nexusmods non-premium: easier download
+    - 🗹 opens browser window to click download button (required by NexusMods TOS)
+    - 🗹 possible to register IMC for nxm:// links (NexusMods protocol)
 
 **future options**
 - ☐ a TUI
