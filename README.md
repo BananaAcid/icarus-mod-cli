@@ -123,11 +123,11 @@ It creates merged mods compatible to [Jimk72/Icarus-Mod-Manager](https://github.
 - 🗹 NexusMods description to markdown
 - 🗹 NexusMods non-premium: easier download
     - 🗹 opens browser window to click download button (required by NexusMods TOS)
-    - 🗹 possible to register IMC for nxm:// links (NexusMods protocol) to generally catch downloads from NexusMods
+    - 🗹 possible to register IMC for `nxm://` links (NexusMods protocol) to generally catch downloads from NexusMods
     - 🗹 NexusMods id's can have `@file:*searchword*` for mods with multiple downloadable files to be able to update
 - 🗹 --json for all setup commands
-- ☐ reworked --json: mostly same json shape and errors should not exit abruptly but finish json output
-- ☐ documented --json example output in [JSONOUTPUT.README.md](JSONOUTPUT.README.md)
+- ☐ **extensively** reworked `--json` surface: mostly same json shapes, and errors should not exit abruptly but finish the json output
+- ☐ documented commands `--json` example output in [JSONOUTPUT.README.md](JSONOUTPUT.README.md)
 
 ▼ **future options**
 - ☐ a TUI
