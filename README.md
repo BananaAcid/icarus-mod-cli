@@ -23,15 +23,15 @@ It creates merged mods compatible to [Jimk72/Icarus-Mod-Manager](https://github.
 - most methods can optionally return json - for automation / update scripts (for automated updating of game and servers)
 - MCP server included to have AI automate mod packing / this API HTTP Rest Server can also be used by scripts directly
 - **supported mod types:** (this means more mods then IMM)
-  - .EXMOD/.EXMODZ
-  - .PAK files
-  - Laanp Script (natively, IMM does not)
-  - CrystalFerrai patch (natively, IMM does not)
-  - UE4SS mod containing mods (natively, IMM does not)
-  - Mixed Mods (.MODPACKZ -> .EXMOD + CrystalFerrai patch files + UE4SS + pak within one zip/EXMODZ) (IMM does not)
-  - Mod Pack (.PAK with multiple mods merged and .exmod, like IMM Merged Mod)
-  - Mod Bundles (zip with multiple packed mods) as one mod (natively, IMM does not)
-  - MergeOptions (IMM's specific options that patch into the final merged mods, just handled as extra mods but compatible with IMM's exmods in PAKs)
+  - **.EXMOD/.EXMODZ**
+  - **.PAK** files
+  - **Laanp Script** (natively, IMM does not)
+  - **CrystalFerrai patch** (natively, IMM does not)
+  - **UE4SS mod** containing mods (natively, IMM does not)
+  - **Mixed Mods** (**.MODPACKZ** -> .EXMOD + CrystalFerrai patch files + UE4SS + pak within one zip/EXMODZ) (IMM does not)
+  - **Mod Pack** (.PAK with multiple mods merged and .exmod, like IMM Merged Mod)
+  - **Mod Bundles** (zip with multiple packed mods) as one mod (natively, IMM does not)
+  - **MergeOptions** (IMM's specific options that patch into the final merged mods, just handled as extra mods but compatible with IMM's exmods in PAKs)
 - NexusMods downloaded Icarus mods are supported as well (these are default pak files), just move them to IMC's download folder then remove them from the game
 - merges all content like folders (IMM looses some folders on merging sometimes, like UI folders)
 - supports downloading and searching for mods from the same repos as IMM
@@ -42,18 +42,24 @@ It creates merged mods compatible to [Jimk72/Icarus-Mod-Manager](https://github.
 - single binary
 
 > [!IMPORTANT]
-> During dev, code is not yet released and not all OS targets build (version < 1.0.0)
+> During dev, code is not yet released and not all features are stable (version < 1.0.0)
 >
-> Building mods and merging is stable -> making the first windows binary available.
+> Building mods and merging is stable -> windows binary is tested regularly and is available.
 > Supporting all mods IMM does and from the same repos IMM does as well.
 
-**0.1.60**
+<details>
+<summary>0.1.60</summary>
+ 
 - support for .EXMOD/.EXMODZ, and Laanp Script natively
 - merges all content like folders (like UI folders)
 - search and download from Project Daedalus Mods Database
 - open mod author repo listing, Independent of any mod manager author [Gist Registry: Icarus Mod Repo List](https://gist.github.com/BananaAcid/5dc703c5cf73a41291bdcee400a8ca38)
+</details>
 
-**0.1.100**
+
+<details>
+<summary>0.1.100</summary>
+
 - support for other kind of registries (next to the default Project Daedalus Mods Database):
   - `Gist Registry: Icarus Mod Repo List` (https://gist.github.com/BananaAcid/5dc703c5cf73a41291bdcee400a8ca38)
   - `Local Registry File` (user can create a `registry.json` for testing or for the dedicated server)
@@ -77,8 +83,11 @@ It creates merged mods compatible to [Jimk72/Icarus-Mod-Manager](https://github.
 - converting `static/baked` mods (those with only a PAK) into CrystalFerrai Mods or EXOD (to make them independend of the game data)
 - inbuild IMC update
 - uasset patching
+</details>
 
-**0.2.191**
+<details>
+<summary>0.2.191</summary>
+ 
 - 🗹 `--edit` prompt update to include steam depot access info for deeper debugging
 - 🗹 Convert paks (data json) to EXMOD, with optional depot download for correct data diffing
 - 🗹 UAsset merging
@@ -93,15 +102,19 @@ It creates merged mods compatible to [Jimk72/Icarus-Mod-Manager](https://github.
 - 🗹 mod pinning (prevent update of a pinned mod)
 - 🗹 UE5 uasset patching (basics) / mod packing
 - 🗹 Log analysis using AI (dedicated prompt with `imc help`)
+</details>
 
-**0.2.199**
+<details>
+<summary>0.2.199</summary>
+ 
 - 🗹 imc:// URL operands, supporting different styles (required due to chromium modifying the uris)
 - 🗹 rework terminal output for imc handler
 - 🗹 linux version
 - 🗹 setup commands get download progress
 - 🗹 internal OpenCode installation (`imc setup opencode now`)
+</details>
 
-**> 0.2.199** *WiP*
+▼ **> 0.2.199** *WiP*
 <br>Highlight: **UE4SS, NexusMods auth, --json output**
 - 🗹 **UE4SS** (for UE4 + UE5) support and UE4SS mods support
 - 🗹 mod search with image output
@@ -116,7 +129,7 @@ It creates merged mods compatible to [Jimk72/Icarus-Mod-Manager](https://github.
 - ☐ reworked --json: mostly same json shape and errors should not exit abruptly but finish json output
 - ☐ documented --json example output in [JSONOUTPUT.README.md](JSONOUTPUT.README.md)
 
-**future options**
+▼ **future options**
 - ☐ a TUI
 - ☐ Maybe a WebUI + App window
 - ...
