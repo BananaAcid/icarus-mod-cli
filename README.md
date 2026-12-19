@@ -239,6 +239,30 @@ else {
 }
 ```
 
+### NexusMods link file selectors
+
+Append one trailing selector to a Nexus link operand (`nexus://` marker or short `nxm://` link) to
+pick the file directly. Quote the link in the shell. `--nexusmods-allow-open` (`-n`) only opens the
+browser when the API refuses a free-account download, and it then expects you to click the selected
+file. A selector cannot be combined with a full `nxm://.../files/<fid>` link that already names a
+file; a link with no selector on a multi-file mod opens the Files tab so you can click any file.
+
+| example link | selector | effect |
+| --- | --- | --- |
+| `nexus://icarus/294` | no exact file | Listing the available files to for the user to select. |
+| `nexus://icarus/294@file:1987` | exact file id | Downloads Nexus file **1987** of mod 294 (archived/old rows allowed; an unknown id errors listing the available files). |
+| `nexus://icarus/294@file:*standalone*` | filename glob | Picks the **first current** file (`category` not `ARCHIVED`/`OLD_VERSION`) whose name matches `*standalone*` (case-insensitive `*` glob, API order; first match wins; no match errors listing the current files). |
+| `nexus://icarus/338@type:zip` | unique type/extension | Picks the **unique current** file whose extension/type is `zip` (exact, case-insensitive; two current `zip` files are an ambiguity error naming both; none errors listing what is available; never a GitHub release asset). |
+
+```powershell
+# free account: -n opens the browser for the click; API/premium downloads use the same selector directly
+imc mods download "nexus://icarus/294@file:1987" --nexusmods-allow-open   # exact Nexus file id 1987
+imc mods download "nexus://icarus/294@file:*standalone*" -n               # first current name match, containing standalone
+imc mods download "nexus://icarus/294@file:*1.2.0" -n                     # first current name match, name ending in 1.2.0
+imc mods download "nexus://icarus/338@type:zip" -n                        # unique extension/type
+imc mods update "nexus://icarus/338@file:*manager*" -n                    # same selectors on online update
+```
+
 ### other ...
 
 ```ps1
