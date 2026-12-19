@@ -102,14 +102,16 @@ It creates merged mods compatible to [Jimk72/Icarus-Mod-Manager](https://github.
 - 🗹 internal OpenCode installation (`imc setup opencode now`)
 
 **> 0.2.199** *WiP*
+- 🗹 **UE4SS** (for UE4 + UE5) support and UE4SS mods support
 - 🗹 mod search with image output
-- 🗹 nexusmods description to markdown
 - 🗹 wiki download for faster local AI help
-- 🗹 UE4SS (for UE4 + UE5) support and UE4SS mods support
 - 🗹 Icarus Starlink Mod Manager compatible mod packing / mod installation (repacking == merging -> mod bundles)
+- 🗹 nexusmods description to markdown
 - 🗹 nexusmods non-premium: easier download
     - 🗹 opens browser window to click download button (required by NexusMods TOS)
     - 🗹 possible to register IMC for nxm:// links (NexusMods protocol)
+    - 🗹 nexusmod id's can have `@file:*searchword*` for mods with multiple downloadable files to be able to update
+- 🗹 --json for all setup commands
 
 **future options**
 - ☐ a TUI
