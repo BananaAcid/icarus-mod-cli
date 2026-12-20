@@ -15,32 +15,79 @@ signed values are redacted in output.
 
 - `--json` / `-j` is accepted on **every** command. stdout is machine-only; human progress,
   warnings and errors go to **stderr**.
-- **NDJSON streaming**: multi-item commands (`mods download <names>`, `mods extract <names>`,
-  `mods update <names>`) print one complete JSON object per finished item, then one final summary
-  document.
-- **Single streamed array** (documented exception): `mods` list/search and the local
-  `mods download` / `mods extract` listings print `{"…": [`, one record per item, then `]`.
-- **One final document**: `config`, `week`, `status`, `repos`, `data`, `game updates`, `update`,
-  `deploy`, `mods meta`, bare `mods update`, `mods update all`, `unpack`, `setup`, `convert`,
-  pack/merge.
+- **General layout** (see [`JSONOUTPUT.README.md`](JSONOUTPUT.README.md) for the full contract and
+  worked examples): every command's stdout is one valid JSON document. Multi-item commands stream
+  it with the domain list first (`{"mods": [`, `{"deployed": [`, `{"targets": [` or `{"steps": [`),
+  one compact JSON row per line with a line containing only `,` between rows, then optional
+  top-level extras (e.g. `checkedAt`), `"ok"`, `"error"`, and `"summary":` followed by the compact
+  summary object alone on its own line.
+  - Rows start `ok`, `error` (`null` or `[kind, "SOME_MSG_KEY", "msg"]`; kinds `warning`/`error`/
+    `abort`), `name`, then payload fields. Pack/repack rows are objects too
+    `{ok, error, name, dir, originInput, sourcePakPath?}`; `setup` step rows are
+    `{ok, error, name, details}` where `details` is the string list of human lines logged while
+    that step ran.
+  - `ok` and `error` stay top-level closing keys, separate from `summary`. `error` is `null` or an
+    abort triplet `["abort", "SOME_MSG_KEY", "msg"]`. The nested `summary` holds counts, flags and
+    metadata; it never repeats the item list or per-item messages. Every list summary carries
+    `total` (the number of rows/targets/steps/operands; `mods update` reports the checked `total`
+    next to the emitted `shown`).
+  - The summary object line is independently valid JSON, so the document can be consumed row by row.
+  - Streamed commands: `mods download`/`extract`/`update` (named, bare, and `all`), local listings,
+    `mods` list/search, `deploy`, `convert`/`convert --verify`, pack/repack (object `mods` rows),
+    and `setup <target>`.
+- **Single-document summary commands**: `repos` (compact), `mods meta` (list and write),
+  `mods pin`/`unpin`, `unpack`, and early convert aborts emit one pretty JSON document with nested
+  `summary` (action ones also carry `ok`/`error`; info ones do not add them). Their summary object
+  is inline in the pretty document rather than on a standalone line.
+- **Single-document info commands (no `summary` wrapper)**: `config`, `week`, `status`, `data`,
+  `game updates`, `update`, `help --json` and `help --prompts --json` print their own whole JSON
+  document; their shapes are listed per command below.
 - **AI help session**: `imc help --json` / `imc ai --json` prints one session document. `--json`
   implies `--no-wait` here: no pause, no signal files, no AI launch (see below).
-- A failed `--json` run still leaves a parseable `{"ok": false, "error": "…"}` on stdout (unless a
-  streamed document already started; trust the exit code then).
-- On an interactive TTY a throttled activity line is written to **stderr** only. Disable it with
-  `--no-progress` or `IMC_NO_PROGRESS=1`. It never affects JSON or redirected output. Streaming
-  downloads reuse it for live byte counts (`Downloading "<name>" ... 12.3 MB / 1400.0 MB (1%)`),
-  because the per-name report lines are buffered until each download finishes. The `setup` installers
-  (`setup opencode now`, `setup 7zip`, `setup repak`, `setup unrealpak`) share the same helper and
-  print the same live line (`Downloading OpenCode <ver> ...`, `7-Zip <ver>`, `7-Zip 7zr.exe`,
-  `repak <ver>`, `UnrealPak`).
+- A failed `--json` run still leaves a parseable document on stdout: an active streamed document is
+  closed with the abort summary (`COMMAND_ABORTED`) or its own documented abort key; an
+  unexpected top-level error emits `{ok:false, error:["abort","COMMAND_ABORTED","<message>"],
+  summary:{}}`.
+- On an interactive TTY (stdin, stdout and stderr all real non-dumb terminals, and not `--json`) a
+  throttled progress **block** is written to **stderr** only. Disable it with
+  `--no-progress` or `IMC_NO_PROGRESS=1`. It never affects JSON or redirected/piped output: a
+  `--json` run (even in a terminal), redirected stdout/stderr or a non-TTY stdin stays silent. The
+  block is two rows - `Downloading <what> (<total> MB)` over a 30-cell bar with `written/total MB`,
+  `speed MB/s` and `elapsed h:mm:ss` (a pip/uv-style display, updated every 250 ms) - and is erased
+  before real output. Streaming downloads use it for live byte counts (`Downloading "<name>"
+  (140.0 MB)`), because the per-name report lines are buffered until each download finishes. The
+  `setup` installers (`setup opencode now`, `setup 7zip`, `setup repak`, `setup unrealpak`,
+  `setup ue4ss now`/`--force`), `imc update` and `setup wiki` share the same helper
+  (`Downloading OpenCode <ver>`, `7-Zip <ver>`, `7-Zip 7zr.exe`, `repak <ver>`, `UnrealPak`,
+  `UE4SS <ver>`, `imc <version>`, `wiki <file>`).
+- **NexusMods browser notices**: with `--nexusmods-allow-open`, stderr gets live credential-free
+  notices `Opening NexusMods in <Browser>: <url>`, then a blank line, the expected-action block
+  (`What to do in the browser:`, `  1. Log in to NexusMods ...`, `  2. Click "Mod manager
+  download" ... (or Vortex ...)`, the capture/cancel hint), another blank line, and
+  `<id>: captured nxm link for file <fid> (<fileName>) - closing <browser>, downloading`; the TTY
+  progress block is cleared before the browser opens and resumes afterwards. Colors (only on an
+  interactive stderr TTY, shared `isColorEnabled` gate: `NO_COLOR` wins, `FORCE_COLOR` forces,
+  non-TTY plain): info notices and the opening/captured-link lines are yellow; the expected-action
+  block has a yellow heading and yellow numbering, cyan key phrases (`Log in to NexusMods`,
+  `"Mod manager download"`, `Vortex`), plain body text and a yellow hint readable on dark
+  terminals. Only error messages use red/orange/reddish colors; notices are written via
+  `process.stderr.write`, never Bun's red `console.error`. Ignored browser links are reported as
+  `ignored browser link: <reason> - <link>` only in debug mode (`--debug` / `IMC_DEBUG`), with
+  `key`/`expires`/`user_id`/tokens/signatures redacted to `***`; a click on the wrong file always
+  prints the guidance line. Only `nxm://` navigation events are considered, so normal page loads
+  are ignored silently. No nxm `key`/`expires` or Nexus API key is ever printed, stored or written
+  to a sidecar.
+- **Normal download summary**: a non-`--json` `mods download`/`mods update` run ends with a blank
+  line then `Downloaded mods: <names>` (or `Downloaded mods: (none)`), green on full success and red
+  when anything failed or nothing was downloaded (shared TTY/`NO_COLOR`/`FORCE_COLOR` gate, plain
+  when piped). Handler-URI (`imc://`/`nxm://`) runs keep their single handler result line below.
 
 Exit codes: `0` success, `1` total failure/usage error, `2` partial batch, `3` setup/pack failure.
 
 ## AI help session (`imc help` / `imc ai`)
 
 ```powershell
-imc help|ai [<question>] [--no-wait] [--json] [--editid <setid>] [--prompts]
+imc help|ai [<question>] [--no-wait] [--editid <setid>] [--prompts] [--json]
 ```
 
 `imc help` and `imc ai` are the **AI help session**. They are **not** the CLI help: `imc --help`,
@@ -75,9 +122,11 @@ directory = your current directory); any other key continues, ESC/Ctrl+C cancels
   still uses the signal files. `imc` never installs a harness on its own (only the explicit
   `imc setup opencode now` command does). Harness detection and OpenCode CLI resolution are
   described under [AI agents and OpenCode](#ai-agents-and-opencode).
-- **Docs are referenced, never inlined**: local absolute paths when the READMEs/wiki exist next to
-  the app, otherwise their GitHub URLs. The prompt tells the AI to read the FAQ first, the wiki for
-  binding contracts, and to get the command surface from `imc --help`.
+- **Docs are referenced, never inlined**: local absolute paths when the READMEs exist next to the
+  app - and for the wiki doc `<app_temp_dir>\wiki\index.md` first (filled by `imc setup wiki`),
+  falling back to the app/script/package dirs - otherwise their GitHub URLs. The prompt tells the AI
+  to read the FAQ first, the wiki for binding contracts, and to get the command surface from
+  `imc --help`.
 - **Prompts are data**: every prompt (pack `--edit`, convert `--edit`, help) is a template in the
   packaged `prompts.json`; a user `prompts.json` in a Config-Location is deep-merged over it. The
   root `info` map documents each prompt's purpose and placeholders, and `--prompts` prints it.
@@ -93,15 +142,15 @@ directory = your current directory); any other key continues, ESC/Ctrl+C cancels
   or its log with `-LOG=`/`-ABSLOG=`; when no file is found, the prompt tells the AI to ask for the
   exact path instead of guessing. `imc` never reads the log body - the launched AI does.
 
-`--json` document: `{ok, kind:"help", command, mode, waited, editId, promptFile, promptDataFile,
-imc, docs, week, paths, pakTools, question, logs, aiAgents}`. `question` is the joined free-text
-operand (`null` when absent). `logs` is `{detected:"client"|"server"|"both"|"none", note, files:[{
-kind, origin, installRoot, appid, path, exists, size, modified, backups }]}`. `docs` carries each
-document's `source` (`local`/`url`), resolved `path` (local only) and always its `url`; it includes
-`wiki`.
+`--json` document: `{editId, promptFile, promptDataFile, imc, docs, week, paths, pakTools,
+question, logs, harnesses}` (the constant `ok`/`kind`/`command`/`mode`/`waited` fields are not
+emitted on stdout; `kind:"help"` stays only in the `prompt_data.json` file). `question` is the
+joined free-text operand (`null` when absent). `logs` is `{detected, note, files:[{kind, origin,
+installRoot, appid, path, exists, size, modified, backups }]}`. `docs` carries each document's
+`source` (`local`/`url`), resolved `path` (local only) and always its `url`; it includes `wiki`.
 
 `imc help --prompts --json` emits one catalog document instead:
-`{ok, command, mode:"prompts", schemaVersion, sources, prompts:[{key, what, placeholders, text}]}`.
+`{schemaVersion, sources, prompts:[{key, what, placeholders, text}]}` (no `ok`/`command`/`mode`).
 `sources` starts with `"<packaged prompts.json>"` and lists each user file that was merged.
 
 ## Global options
@@ -111,13 +160,15 @@ document's `source` (`local`/`url`), resolved `path` (local only) and always its
 | `-h`, `--help`, `-?` | — | print the CLI help (the command reference); `imc help` is the AI help session |
 | `-v`, `--version` | — | print the version |
 | `-j`, `--json` | — | machine output (see above) |
-| `--no-progress` | — | disable the TTY activity line (`IMC_NO_PROGRESS=1` does the same) |
+| `--no-progress` | — | disable the interactive-TTY progress block on stderr (`IMC_NO_PROGRESS=1` does the same) |
 | `-c`, `--config <file>` | JSON file | deep-merge a config overlay for this run only (never persisted; first occurrence wins) |
 | `-d`, `--description` | — | with `imc mods` listings/search: show descriptions |
 | `-r`, `--readme` | — | with `imc mods` listings/search: show READMEs |
 | `-f`, `--filter <f>` | `field:value` | repeatable AND-filter for `imc mods`, repack and `unpack`; `field` = `name`, `author`, `version`, `week`/`compatibility`, `imageURL`, `readmeURL`, `description`, `files`, `filetype`, `id`, `registry`/`source`, `any`/`all`/`*`; comma = OR inside one filter; `/re/` or `/re/i` = regex; an empty value (or `<field>:` with nothing after it) is a no-op |
 | `--files` | — | with `imc mods` list/search: also list every downloadable container id |
-| `-s`, `--simple` | — | bare `imc mods update`: keep only updates/warnings. A mods listing (`mods`, `mods <term>`, `mods download`/`mods extract` without names): hide the path/URL columns (`file:`, `modinfo:`, `repo:`). `imc repos` / `imc mods list`: print only the repo URLs. Refused with a named update/download/extract, and `--json` (JSON always carries every field) |
+| `-i`, `--image` | — | with `imc mods "<search term>"` (text only, never with `--json`): print an inline Kitty/Sixel image under each matched row when the entry has an `imageURL`; unsupported terminals are a silent no-op; `IMC_IMAGE_PROTOCOL=kitty\|sixel\|off` forces the protocol |
+| `-s`, `--simple` | - | bare `imc mods update`: keep only updates/warnings. A mods listing (`mods`, `mods <term>`, `mods download`/`mods extract` without names): hide the path/URL columns (`file:`, `modinfo:`, `repo:`). `imc repos` / `imc mods list`: print only the repo URLs. Refused with a named update/download/extract, and `--json` (JSON always carries every field) |
+| `-n`, `--nexusmods-allow-open` | - | with online `mods download <mod> ...`, `mods update <mod> ...`/`all`/`*`, or repack/pack with inputs (`imc <mod> ...`, `imc pack <mod> ...`): allow a visible (never headless) Chrome/Edge/Firefox window for a free-account NexusMods download so the user can log in and click Vortex / "Mod manager download". Needs a NexusMods API key (checked before any browser opens); Windows and Linux only (macOS unsupported). Off: that item fails with an error naming this flag (no browser opens), other items continue, exit code `1` all failed / `2` partial. Repack/pack download a missing mod from the online repos automatically even without this flag (premium/API-key); the flag only allows the browser click for free-account 403s. Rejected on bare `mods update`, the no-name `mods download` listing, bare `imc`, `imc convert`, no-input `imc pack` and every other command. Browser choice: config `nexusmods_browser` = `auto` (default: Chrome, then Edge, then Firefox, first installed) or explicit `chrome`/`edge`/`firefox` (unknown values warn once and fall back to `auto`) |
 
 ANSI color is decided by ONE gate for every colored surface (the `--help` screen, the ` | `
 mod-listing rows, the `mods update` compare table and the pack/merge log lines): `NO_COLOR` (any
@@ -138,7 +189,7 @@ compare table is fixed-width and only tints its changed version part.
 ## repack / merge
 
 ```powershell
-imc <mod> [<mod> ...] [--out <dir|pak>] [--deploy] [--json] [-f <f> ...]
+imc <mod> [<mod> ...] [--out <dir|pak>] [--deploy] [-f <f> ...] [--nexusmods-allow-open|-n] [--json]
 ```
 
 Pack one mod, or merge several into one pak. Inputs are resolved in order; the later mod wins on
@@ -159,18 +210,35 @@ gate above.
   (`imc setup data`); `imc setup data --force` always re-dumps (even in direct mode, and a fresh
   full cache is kept). `--data <dir>` uses an already-unpacked tree as-is.
 - **Positionals**: `<mod> ...` — a bare name, a path to a `.pak`/`.exmodz`/`.modpackz`/`.zip`, a
-  folder, or an `http(s)` URL.
+  folder, an `http(s)` URL, or a `nexus://<domain>/<id>[@file:...][@type:...]` / `nxm://<domain>/mods/<id>[/files/<fid>]`
+  link operand.
+- **Online fallback**: a mod that is not available locally is downloaded from the online repos,
+  extracted and packed automatically. Only a **true local miss** triggers it — an ambiguous local
+  match (`Too many possibilities`), a typed non-container path, a `-f` filter miss, or a path-shaped
+  token (`.\`, `..\`, any backslash, absolute path) never downloads. Unpinned merged-pack
+  constituents fall back the same way; a pinned constituent never auto-downloads a different
+  version. `nexus://`/`nxm://` operands are online-only; `@file:`/`@type:` selectors work as in
+  `mods download`. A foreign-domain `nxm://` link (not `icarus`) is an error and is never forwarded.
+  Premium/API-key downloads work without `-n`; a free-account NexusMods 403 without `-n` fails with
+  the needs-flag error naming `--nexusmods-allow-open`. The local-miss report is deferred and
+  printed only after the online attempt also fails.
 - **Default output**: `pak_output_dir` from the config (relative values under `app_temp_dir`),
   as `<mod>_P.pak` for one mod or `IMC_Merged_Mod_P.pak` for a merge.
-- **JSON**: `{ok, pak, deployed, week, mods[], engine, warnings[], modpack?}`; `deployed` is `null`
-  without `--deploy`. `engine` is the cached engine/pak fingerprint `imc status` reports; a `refuse`
-  verdict also adds its reason to `warnings`. For a merge, `modpack` is
+- **JSON**: streamed `mods` document with one object row per input mod in final merge order
+  `{ok, error, name, dir, originInput, sourcePakPath?}` (`sourcePakPath` is set only when a
+  payload-only single-mod `.pak` input is copied as-is); closing `ok`/`error` and nested summary
+  `{pak, deployed, week, engine, modpack?, total, warnings}` (`total` is the input count in the
+  pack);
+  `deployed` is `null` without `--deploy`. `engine` is the cached engine/pak fingerprint `imc
+  status` reports; a `refuse` verdict also adds its reason to `warnings`. For a merge, `modpack` is
   `{mode, constituents[], patches?[], degraded[], unrecoverable[]}`: `mode` is
   `none`/`minimal`/`exmod`/`mixed`/`patch`, `patches[]` (patch mode only) lists every emitted
   CrystalFerrai document as `{file, kind: table|asset, target}`, `degraded[]` lists every table/asset
   the build could not make exactly reconstructible (`{table, status, producedBy[], reason}`), and
   `unrecoverable[]` names the tables the repack self-check expected but could not rebuild. A degraded
-  merge still exits `0`.
+  merge still exits `0`. A failure closes the open stream with `ok:false`,
+  `error:["abort","PACK_FAILED","<msg>"]` and summary `{pak:null, deployed:null, week, engine:null,
+  modpack:null, total, warnings}`.
 - **Container instead of a pak**: `imc pack <mod> ... --type <t>` runs this same merge and writes a
   distributable archive; see [pack](#pack-container-no-pak).
 
@@ -190,6 +258,7 @@ gate above.
 | `--recover-data-only` | - | `exmod` repack only: rebuild from the shipped EXMOD rows, never the mod store/folders (refused with `--recoverable patch`) |
 | `--edit [<id>]` | 12-hex id | pause before the merge (pack) or after the output is written (convert); write `continue.<id>`/`cancel.<id>` under `edits_dir` |
 | `--editid <setid>` | 12 hex | enforce the edit session id (companion of `--edit`) |
+| `-n`, `--nexusmods-allow-open` | - | allow the visible NexusMods browser for a free-account download during the automatic online fallback (needs an API key; Windows/Linux only; `is only valid with ... repack/pack with inputs`); without it a free-account 403 fails with the needs-flag error and no browser opens |
 
 The `--edit` prompt (pack and convert) and the AI help prompt are all templates in the packaged
 `prompts.json`, user-overridable through a Config-Location copy. `imc help --prompts` lists every
@@ -198,9 +267,9 @@ prompt with its purpose and placeholders; the help prompt's DEBUGGING section ex
 The convert prompt runs after the output exists and carries the output folder, the
 `convert-report.md` path and the per-target table.
 
-### AI agents and OpenCode
+### AI harnesses and OpenCode
 
-`config.ai_agents` drives the `e` launch in `--edit` and `imc help`: an ordered list of
+`config.harnesses` drives the `e` launch in `--edit` and `imc help`: an ordered list of
 `{ name?, detect?, cmd }` entries.
 
 - **`cmd`** is a command template with `{prompt}` (the full multi-line prompt, passed as ONE argv
@@ -208,7 +277,7 @@ The convert prompt runs after the output exists and carries the output folder, t
   last. A string array (or a standalone `&&`) chains commands in order and stops at the first
   failure - `["kimi -p {prompt}", "kimi --continue"]` seeds the Kimi session headlessly, then
   attaches its TUI. Quote a token that must keep a space inside its template.
-- **`detect`** decides whether the agent is installed: `true` = always passes (no check),
+- **`detect`** decides whether the harness is installed: `true` = always passes (no check),
   `false` = ignored/never detected, a command template string = run through the shell (exit `0` =
   installed), absent/`null` = default `<first cmd token> -v`. An empty or invalid `detect` warns
   and falls back to the default. Detect commands use shell-compatible quoting (cmd, PowerShell and
@@ -229,8 +298,8 @@ The convert prompt runs after the output exists and carries the output folder, t
   `OPENCODE_CONFIG_DIR=<opencode_dir>/config`, so its local preconfigured model/permissions apply
   to a private server instead of OpenCode's shared background service; global config is never
   needed or modified.
-- **`IMC_AIAGENT_CMD`**: set it to one JSON object
-  `'{"name":"","detect":"","cmd":[""]}'` (same entry shape) to prepend an agent for that run;
+- **`IMC_HARNESS_CMD`**: set it to one JSON object
+  `'{"name":"","detect":"","cmd":[""]}'` (same entry shape) to prepend a harness for that run;
   invalid JSON or a non-object is warned and ignored.
 - **Seeded list** (bundled `package.json`, in priority order): `OpenCode`, `OpenCode mini`
   (`<fix:opencode>` entries), `Baio`, `Claude`, `Codex`, `Agy`, `Aider`, `Goose`, `Pi`, `Freehand`,
@@ -385,20 +454,66 @@ stays readable and is normalized to `mixed`.
 ## deploy (upload / copy without repacking)
 
 ```powershell
-imc deploy [<mod> ...] [--target [<target>] ...] [--compress [7z|zip] [--withpath]] [--name <base>] [--readme [<template>]] [--json]
+imc deploy [<mod> ...] [--target [<target>] ...] [--compress [7z|zip]] [--withpath] [--name <base>] [--readme [<template>]] [--readme-detailed] [--json]
 ```
 
-Upload or copy **already-built** `.pak` artifacts. Deploy never repacks and never runs the
-game-data merge path; it only resolves a deployable `.pak` (plus its readme) and copies/uploads
-it to one or more targets.
+Upload or copy **already-built** `.pak` artifacts and/or their carried **UE4SS component
+folders** (`ue4ss/<Name>/`, a pure-UE4SS mod with no `.pak` is valid). Deploy never repacks and
+never runs the game-data merge path; it only resolves the deployable paks + component folders
+(plus the readme) and copies/uploads them to one or more targets.
 
-- **No `<mod>`**: deploy the newest `.pak` in `pak_output_dir` (the "last repacked mod").
-- **Resolution order** per `<mod>`: a typed path (`.pak`, or a folder containing paks) → the
-  repacked folder → the extracted folder (only when that folder contains a `.pak`) → the
-  downloads folder (a `.pak` first, otherwise a downloaded `.EXMODZ`/`.zip` is unpacked to a temp
-  folder to find its `.pak`) → an online `mods download`. Ambiguous local matches are listed and
-  never silently picked.
+- **No `<mod>`**: deploy the newest `.pak` in `pak_output_dir` (the "last repacked mod"), with the
+  side `ue4ss/` components that build carried (`<app_temp>/repack_build/<build>/ue4ss/`).
+- **Resolution order** per `<mod>`: a typed path (`.pak`/folder containing paks + components) → the
+  repacked folder → the extracted folder (paks and/or `ue4ss/<Name>/` components) → the downloads
+  folder (a `.pak` first, otherwise a downloaded container is unpacked to a temp folder to find its
+  paks + components) → an online `mods download`. Ambiguous local matches are listed and never
+  silently picked.
+- **UE4SS components**: each component deploys to `<Win64>/ue4ss/Mods/<Name>/` on the configured
+  game target; a non-game local folder target uses `<target>/ue4ss/<Name>/` (or
+  `<target>/Icarus/Binaries/Win64/ue4ss/Mods/<Name>/` with `--withpath`). The author's
+  `enabled.txt`, `config.lua`, `config.default.lua`, assets and README are copied; on update an
+  existing player `config.lua` is **kept** while `config.default.lua` is refreshed. Local component
+  deploys **mirror** the source folder: files and empty subfolders the source no longer ships are
+  removed (logged; `ue4ss[].removed` in JSON), while a destination `config.lua` is never pruned.
+  Loader/framework files are never copied, `mods.txt` is never edited (if the component has no
+  `enabled.txt`, deploy prints the line to add: `<Name> : 1` in `<modsDir>/mods.txt`), and a
+  component shipping C++ `dlls/*.dll` prints `restart the game`. Remote uploads have no prune.
+  A folder that is itself a component (directly contains `Scripts/*.lua` and/or `dlls/*.dll` with
+  no wrapper folder) or an archive whose extracted root is one deploys as a single component named
+  by the folder basename / archive stem without IMM `_P`/version/week suffixes (e.g.
+  `DllPkgMod_P.zip` → `ue4ss/DllPkgMod/`); excluded basenames (`data`, `_imc`, `ue4ss`,
+  `ue4ss mods`, `UE4SS_SDK_Backends`, framework mods) and loader files never deploy.
+  Deploy never installs or edits the UE4SS core; when components are carried it runs the core
+  check: `UE4SS enabled (<ver>)` (info, installed + managed) or a warning `UE4SS is not deployed
+  - ... run: imc setup ue4ss now`, `UE4SS is installed but not managed by imc - run: imc setup
+  ue4ss now --force`, `UE4SS is incomplete - run: imc setup ue4ss now --force` or `legacy UE4SS
+  layout detected - run: imc setup ue4ss now`.
+- **Remote / server targets**: components upload to `<target>/ue4ss/<Name>/...` without
+  `--compress`/`--withpath`, or to `<target>/Icarus/Binaries/Win64/ue4ss/Mods/<Name>/...` with
+  `--withpath` (inside a `--compress` archive too). The core cannot be installed remotely, so
+  deploy prints a reminder: remote UE4SS core is not installed by deploy - run `imc setup ue4ss`
+  on the server host; Lua/C++ add-ons (e.g. mod 367) need UE4SS on the server and on players.
+- **Skipped inner archives**: when deploying a container/`.bundle.zip`, inner archives that yield
+  no deployable `.pak` or UE4SS component (e.g. spec/data-only `.EXMODZ`/`.patch.zip`) are
+  skipped; deploy never repacks. One human warning names them on stderr and JSON
+  `mods[].skippedArchives` lists them (field present only when non-empty). Exit/ok semantics are
+  unchanged; root paks/components still deploy.
 - **Readmes**: a paired readme is uploaded as `<pak file name>.readme.md` next to the pak.
+- **`--readme-detailed`**: generate a detailed readme instead of pairing the file as-is. When the
+  artifact is a merged pack with its `<pak base>.md` merge-order list, reuse its title/intro and
+  emit the numbered list as `[<mod>](#<slug>)` GitHub-style `#`-anchor links (heading slugs count
+  the title and every content heading in document order; duplicates get `-1`, `-2`, ...), then each
+  mod's own readme under `## <mod>` with ATX headings demoted +2 levels (cap 6, fenced code blocks
+  untouched). Mod readmes are resolved locally/deterministically from `downloads_dir`
+  (`<mod>.readme.md`, then a suffix/`%20`-normalized `*.readme.md` match) and `extracted_dir/<mod>/`
+  recursively (root-level readme preferred); a missing/blank readme keeps the section with
+  `_No readme found for this mod._` (logged, not fatal). An artifact without a numbered list
+  (single mod / pure UE4SS / custom readme) synthesizes a one-entry list from its pak/UE4SS name and
+  uses the paired readme (fallback), else the placeholder. The generated file replaces the readme
+  source, so upload/naming rules stay identical: separate `<pak>.readme.md` (or `--readme <template>`)
+  uncompressed; embedded in a `--compress` archive as `<pak>.readme.md`, plus a separate sidecar
+  only with `--readme`. Deploy-only; refused on other commands.
 - **Default target**: no `--target`, or a bare `--target`, uses the configured game mods dir
   (`icarus_content_path` + `icarus_content_mod_path`). An unconfigured game path is a hard error.
 - **`--target` is repeatable**. Put `<mod>` operands before the targets: the token right after a
@@ -411,14 +526,22 @@ it to one or more targets.
 | `ssh://`, `scp://`, `sftp://` | native `ssh` (mkdir) + `scp`; `sftp -b` is the fallback when `scp` is absent |
 | any other scheme (`s3:`, `b2:`, `azure:`, `smb:`, ...) | Cyberduck CLI (`duck`) |
 
-- **`--compress [7z|zip]`**: bundle each artifact plus its readme inside one archive per artifact.
-  The uploaded name drops both `.pak` and a trailing `_P`: `IMC_Merged_Mod_P.pak` →
-  `IMC_Merged_Mod.7z` (readme inside as `<pak>.readme.md`). Bare `--compress` picks 7z when a
-  7-Zip binary is available, otherwise zip. Explicit `7z` without 7-Zip is an error (never a
-  silent format switch).
-- **`--withpath`** (only with `--compress`): store the pak files and readme under
-  `Icarus\Content\Paks\mods\` inside the archive, so extracting it at the game (or server) root
-  installs the mod directly. Without `--withpath` the archive stays flat.
+- **`--compress [7z|zip]`**: bundle each artifact, its UE4SS component folders and its readme
+  inside one archive per artifact. The uploaded name drops both `.pak` and a trailing `_P`:
+  `IMC_Merged_Mod_P.pak` → `IMC_Merged_Mod.7z` (readme inside as `<pak>.readme.md`). Bare
+  `--compress` picks 7z when a 7-Zip binary is available, otherwise zip. Explicit `7z` without
+  7-Zip is an error (never a silent format switch).
+- **`--withpath`** (works with or without `--compress`): use the game-root layout. With
+  `--compress` it stores the pak files and readme under `Icarus\Content\Paks\mods\` and the UE4SS
+  components under `Icarus\Binaries\Win64\ue4ss\Mods\<Name>\` inside the archive (without
+  `--withpath`: paks + readme at the archive root, components under `ue4ss\<Name>\`). Without
+  `--compress` the same paths nest under the target folder for remote and local non-game targets
+  (paks + readme in `Icarus\Content\Paks\mods\`, components in
+  `Icarus\Binaries\Win64\ue4ss\Mods\<Name>\`; a pure-UE4SS readme stays at the target root);
+  without `--withpath` paks + readme land at the target root and components under
+  `<target>\ue4ss\<Name>\` (no `Mods\` segment). The **local game target** ignores `--withpath`
+  nesting: paks stay flat in the configured mods folder and components go to
+  `<Win64>\ue4ss\Mods\<Name>\`.
 - **`--name <base>`**: rename the uploaded artifact. With `--compress` it renames the archive
   (`<base>.7z`); without it, the `.pak` (`<base>.pak`), and a paired readme follows as
   `<base>.pak.readme.md`. `--name` applies to one artifact, so it is rejected with several
@@ -442,9 +565,22 @@ it to one or more targets.
   connection not resumed`); Cyberduck's Java TLS stack can.
 - **Credentials are redacted**: `user:pass@` never appears in human target lines, errors or
   `--json`; the real URL is still used for the transfer.
-- **JSON**: `{ok, command:"deploy", withPath, name, readme, week, targets[], mods[], deployed[], errors[], engine}`.
+- **JSON**: streamed `deployed` document - one row per upload attempt
+  `{ok, error, name, mod, origin, artifact, readme, compressed, target}` (`name`/`artifact` are the
+  artifact basename; a failed upload carries `["error","DEPLOY_UPLOAD_FAILED","<msg>"]`); closing
+  `ok`/`error` and nested summary `{withPath, name, readme, readmeDetailed, week, targets[], mods[],
+  ue4ss[], errors[], total, core?, engine?}` (`total` = number of streamed `deployed` rows; with
+  `--readme-detailed` the generated readme replaces the upload source, while `mods[].readme` keeps
+  the original paired readme path). `mods[]`
+  entries carry `ue4ss: [{name, kind}]` and, only when
+  non-empty, `skippedArchives: string[]` (basenames of inner archives with no deployable content);
+  `ue4ss[]` is `{name, kind, target, ok, error?, removed?: string[]}` per component/target attempt
+  (`removed` only when a local mirror prune deleted stale files); `core` is
+  `{state, managed, version, command}` and is present only when components were carried.
   `engine` is present only when a target is the configured game mods dir (a `refuse` verdict prints
-  a "may not load in this game build" warning); URL and local-folder uploads omit it.
+  a "may not load in this game build" warning); URL and local-folder uploads omit it. Early aborts
+  (`DEPLOY_NO_TARGET`, `DEPLOY_NO_MOD`, `DEPLOY_NO_ARTIFACTS`) still emit a valid empty `deployed`
+  stream with `ok:false` and the available summary metadata.
 - **Exit**: `0` everything uploaded, `1` nothing deployed (or a usage error), `2` partial success.
 
 ```powershell
@@ -452,25 +588,41 @@ imc deploy
 imc deploy Alpha Beta --target D:\Icarus\Content\Paks\Mods
 imc deploy Alpha --target sftp://user@host/mods --compress
 imc deploy Alpha --target D:\backup --compress zip --withpath   # archive extracts at the game root
+imc deploy Alpha --target D:\backup --withpath                   # uncompressed game-root layout under D:\backup
+imc deploy Alpha --target D:\backup                              # pak in D:\backup, component in D:\backup\ue4ss\<Name>\
 imc deploy Alpha --name "Alpha w<week>" --readme "<name>.md"     # custom names + separate readme
+imc deploy Alpha --target D:\backup --readme-detailed           # merged mod list with #-links + each mod's readme
+imc deploy MkHatersBags --target D:\Icarus\Content\Paks\Mods    # pak + UE4SS folder + core check
 ```
 
 ## pack (container, no `.pak`)
 
 ```powershell
-imc pack <mod> [<mod> ...] --type <none|minimal|exmod|mixed|patch>
-        [--container <exmodz|zip|patchzip|modpackz|patch7z|modpack7z|7z>]
+imc pack <mod> [<mod> ...] --type <none|minimal|exmod|mixed|patch|bundle>
+        [--container <exmodz|zip|patchzip|bundlezip|modpackz|patch7z|modpack7z|7z>]
         [--name <base>] [--id <id>] [--with-data] [--out <dir|file>] [--json]
         [--week [<n>]] [--modlist <file>] [-f <f> ...]
         [--force] [--force-uassets] [--force-reorder] [--merge-uassets]
         [--edit [<id>] [--editid <setid>]]
+        [--nexusmods-allow-open|-n]
 ```
 
 Build a distributable mod **container** instead of a `.pak`. The merge is the same one `imc <mod> ...`
 runs (resolve, payload, tables, laanp scripts, CrystalFerrai patches, cooked assets, the recipe and
 ledger); `--type` decides the content/layout and `--container` only the envelope. No pak tool is
 required, no `.pak` is written and nothing is deployed. Run plain `imc <mod> ...` when you want the
-pak.
+pak. UE4SS component folders detected in the inputs are carried outside the type matrix: root
+`ue4ss/<Name>/...` in normal containers, root `<Name>/...` in a `bundle`. A folder that is itself a
+component (directly contains `Scripts/*.lua` and/or `dlls/*.dll`, no wrapper) is detected as the
+root component: the whole folder is the component, it contributes zero payload, its `.EXMOD`
+synthesis is skipped (identity falls back to the folder name) and a synthesized metadata `.EXMOD`
+is never written inside the source.
+
+The inputs resolve through the same ladder as `imc <mod> ...`, including the **online fallback**:
+a true local miss (or a `nexus://`/`nxm://` link operand) is downloaded from the online repos,
+extracted and packed; unpinned constituents of a merged pack fall back the same way, pinned ones
+never download a different version. `--nexusmods-allow-open`/`-n` only allows the visible browser
+click for free-account NexusMods 403s (premium/API-key downloads work without it).
 
 | `--type` | default container | ships | table channel |
 | --- | --- | --- | --- |
@@ -479,26 +631,61 @@ pak.
 | `minimal` | `<name>.MODPACKZ` | payload + `.modpack.json` | none (recipe; a repack re-resolves the mods from the store) |
 | `none` (`false`) | `<name>.MODPACKZ` | payload only | none (refused when the merge touched tables unless `--with-data`) |
 | `patch` | `<name>.patch.zip` | `mod.info` + one `*.patch` per changed table/asset + info-only `<name>.EXMOD` | CrystalFerrai patch set |
+| `bundle` | `<name>.bundle.zip` | unmerged per-mod archives + root UE4SS folders + `.bundle.json` | each mod keeps its own channel |
 
 - **`--type` is required.** There is no auto mode: a missing/invalid value (or `--type` on another
   command) is a usage error (exit `1`), because an implicit type would silently pick a different
   delta channel. `false` is the historical alias of `none`.
-- **`--container` is envelope-only.** Every token is valid with every `--type`:
-  `exmodz` → `.EXMODZ`, `zip` → `.zip`, `patchzip` → `.patch.zip`, `modpackz` → `.MODPACKZ`,
-  `patch7z` → `.patch.7z`, `modpack7z` → `.MODPACK7z`, `7z` → `.7z`. Defaults stay
-  `exmod` → `exmodz`, `patch` → `patchzip`, `none|minimal|mixed` → `modpackz`. An invalid token (or
-  `--container` on another command) exits `1`. The content and layout are still `--type` (a
-  `--type patch --container patch7z` writes a 7z envelope holding the `patch` set).
+- **`--container` is envelope-only.** Every token is valid with every normal `--type`:
+  `exmodz` → `.EXMODZ`, `zip` → `.zip`, `patchzip` → `.patch.zip`, `bundlezip` → `.bundle.zip`,
+  `modpackz` → `.MODPACKZ`, `patch7z` → `.patch.7z`, `modpack7z` → `.MODPACK7z`, `7z` → `.7z`.
+  Defaults stay `exmod` → `exmodz`, `patch` → `patchzip`, `none|minimal|mixed` → `modpackz`,
+  `bundle` → `bundlezip`. **`bundle` and `bundlezip` pair only with each other**: `--type bundle`
+  with any other container is refused (`--type bundle requires --container bundlezip`), and
+  `--container bundlezip` with a normal type is refused (`--container bundlezip requires
+  --type bundle`). An invalid token (or `--container` on another command) exits `1`. The content
+  and layout are still `--type` (a `--type patch --container patch7z` writes a 7z envelope holding
+  the `patch` set).
 - **7z envelopes require 7-Zip.** `.patch.7z` / `.MODPACK7z` / `.7z` are written and read only via
   7-Zip (`sevenzip_path` or `7z` on PATH); missing 7-Zip exits `3` with the message naming
   `imc setup 7zip` - it never silently falls back to zip. Extraction of a 7z container likewise
   errors naming `imc setup 7zip`.
 - **Archive suffixes** (case-insensitive detection, exact output casing, longest-suffix match):
-  `.EXMODZ`, `.zip`, `.patch.zip`, `.MODPACKZ`, `.patch.7z`, `.MODPACK7z`, `.7z`. The same tokens
-  are accepted as `modinfo.json` `files` keys (`exmodz`, `zip`, `patchzip`, `modpackz`, `patch7z`,
-  `modpack7z`, `7z`, alongside `exmod`, `pak`, `nexus`), including `mir` inline payloads and `lrp`
-  folder scanning. Container preference order: `exmodz > zip > modpackz > patchzip > patch7z >
-  modpack7z > 7z > exmod > pak > nexus > any other archive-looking key > legacy flat file`.
+  `.EXMODZ`, `.bundle.zip`, `.zip`, `.patch.zip`, `.MODPACKZ`, `.patch.7z`, `.MODPACK7z`, `.7z`.
+  `.bundle.zip` wins over `.zip` (longest suffix). The same tokens are accepted as `modinfo.json`
+  `files` keys (`exmodz`, `bundlezip`, `zip`, `patchzip`, `modpackz`, `patch7z`, `modpack7z`, `7z`,
+  alongside `exmod`, `pak`, `nexus`), including `mir` inline payloads and `lrp` folder scanning.
+  Container preference order: `exmodz > bundlezip > zip > modpackz > patchzip > patch7z > modpack7z
+  > 7z > exmod > pak > nexus > any other archive-looking key > legacy flat file`.
+- **UE4SS components in normal containers**: any input's detected UE4SS folder (see `mods
+  extract`; `.imc-import.json` wins over the detector) is emitted at the container root as
+  `ue4ss/<Name>/<relative path>` - never inside `Paks/`, `_imc/` or the EXMOD spec - and listed as
+  `ue4ss: [{ name, kind }]` in `.modpack.json`. Differing same-name component folders across inputs
+  keep the first in rank order, warn, and are listed in `--json` `conflicts`. Loader/framework
+  files (`dwmapi.dll`, `UE4SS.dll`, `UE4SS-settings.ini`, `UE4SS.log`, `mods.txt`, `*.dmp`,
+  `UE4SS_SDK_Backends/`) are never copied into components. A scanned input folder that directly
+  contains `Scripts/*.lua`/`dlls/*.dll` (root component) contributes zero payload and ships as
+  `ue4ss/<Name>/` (or `<Name>/` in a bundle); basenames `data`/`_imc`/`ue4ss`/`ue4ss mods`/loader
+  folder/framework mod names are never components. With no components the output is
+  byte-identical to before (no empty `ue4ss/`, no recipe key).
+- **Bundle (`--type bundle`)**: no cross-mod merge. Each resolved input emits one numbered artifact
+  at the zip root (`NN_<Name>.EXMODZ` for EXMOD rows, `NN_<Name>.patch.zip` for a CrystalFerrai
+  patch, `NN_<Name>.MODPACKZ` for mixed/table dumps, `NN_<Name>.pak` for pak/payload-only; a
+  multi-mod input container is expanded first so each archive is one mod). Archive numbers `01_`,
+  `02_`, … are **contiguous over emitted archives** in rank order - pure-UE4SS records consume no
+  number - while `.bundle.json` `mods[].order` stays the record order `1..N`. A payload-only mod
+  whose resolved input is itself a single-mod `.pak` is copied **byte-for-byte** as `NN_<Name>.pak`
+  (no rebuild); folders and containers still rebuild. Inputs with UE4SS folders put them at the
+  zip root as `<Name>/...` (unprefixed, never inside the numbered archives); a pure-UE4SS input
+  has no archive, is recorded in `mods[]` with `type: "ue4ss"` plus the top-level `ue4ss[]`, and is
+  **not** a merge contributor (1 data mod + 1 pure-UE4SS keeps the data mod's single-mod identity;
+  2 data + 1 pure merges only the 2 data mods). `.bundle.json` is written last:
+  `{schemaVersion: 1, kind: "imc-bundle", name, createdAt, mods: [{order, name, id?, version?,
+  type, archive?, ue4ss?: [{name, kind}]}], ue4ss?: [{name, kind, path}]}` (readers ignore unknown
+  keys, fall back to content detection without it, and trust `mods[]` order). `--name`, `--id`,
+  `--out` and `--with-data` keep their container rules (a bundle with data-only inputs needs at
+  least one mod archive or component, otherwise exit `3`: `bundle needs at least one mod archive
+  or component`).
 - **One channel per type.** No container carries another type's channel: `data/**/*.json` (merged
   table dumps) ship in **no** type by default, `*_Script.txt` exists only inside `mixed`'s `_imc/`,
   root `*.patch`/`mod.info` only in `patch`, `_imc/` only in `mixed`. Every merge still runs in full;
@@ -551,14 +738,26 @@ pak.
   `.7z` are read by `imc unpack`, `imc mods extract`, name resolution and a repack (`imc
   <name>.MODPACKZ`, or its unpacked tree); zip envelopes use the platform ZIP ladder, 7z envelopes
   only 7-Zip. `mixed`/`minimal` containers rebuild offline from their recipe and `_imc/`.
-- **JSON**: `{ok, type, name, container, containerType, ext, entries, bytes, withData, week,
-  mods[], delta, warnings[]}`; `containerType` is the selected `--container` token (or its default),
-  `ext` is the actual output extension (the directory container extension, or the explicit file's
-  own extension / appended container extension); `delta` is `{rows, patches, dumps, payloadOnly[]}`
-  for `exmod`/`patch` and `null` otherwise; `payloadOnly[]` names tables that shipped as dumps. A
-  failure keeps `{ok:false, container:null, containerType, type, warnings, error}`.
-- **Exit**: `0` container written, `1` usage error, `3` merge/expressibility failure, missing 7-Zip
-  for a 7z envelope, name collision or archive write failure.
+- **JSON**: streamed `mods` document with one object row per input mod in final merge order
+  `{ok, error, name, dir, originInput, sourcePakPath?}` (same shape as repack rows); closing
+  `ok`/`error` and nested summary `{type, name, container, containerType, ext, entries, bytes,
+  withData, week, delta, ue4ss[], total, conflicts?, warnings[]}` for normal types. `total` is
+  the input count (`packMods.length`); `containerType` is the
+  selected `--container` token (or its default), `ext` is the actual output extension (the
+  directory container extension, or the explicit file's own extension / appended container
+  extension); `delta` is `{rows, patches, dumps, payloadOnly[]}` for `exmod`/`patch` and `null`
+  otherwise; `payloadOnly[]` names tables that shipped as dumps; `ue4ss` is
+  `[{name, kind, folder, entries}]`; `conflicts` (`[{name, kept, skipped}]`) appears only when
+  non-empty. For `bundle` the summary is `{type: "bundle", name, container, containerType:
+  "bundlezip", ext, entries, bytes, withData, week, delta: null, ue4ss[], total, conflicts: [],
+  bundle: {mods, file, archives}, warnings[]}` (`conflicts` is always an array; `bundle.file` is
+  the first archive or `null`, `bundle.mods` mirrors the manifest `mods[]`). A failure closes with
+  `ok:false`, `error:["abort","PACK_FAILED","<msg>"]` and the same fields with `container:null`,
+  `ext:null`, `entries:0`, `bytes:0`, `delta:null`, `ue4ss:[]`, `total` (and `bundle:null` for a
+  bundle).
+- **Exit**: `0` container written, `1` usage error, `3` merge/expressibility failure (including a
+  bundle with no mod archive or component), missing 7-Zip for a 7z envelope, name collision or
+  archive write failure.
 
 ```powershell
 imc pack Alpha --type exmod                                  # Alpha.EXMODZ (IMM-native: rows + payload)
@@ -568,6 +767,7 @@ imc pack Alpha --type none --with-data --out D:\dist\        # D:\dist\Alpha.MOD
 imc pack Alpha --type mixed --container modpack7z            # Alpha.MODPACK7z (needs 7-Zip)
 imc pack Alpha --type patch --container 7z --out C:\out\A.7z # C:\out\A.7z
 imc pack Alpha --type exmod --out D:\dist\Alpha_w<week>.EXMODZ
+imc pack MkHatersBags --type bundle                          # MkHatersBags.bundle.zip (root UE4SS folder + .bundle.json)
 ```
 
 ## setup
@@ -576,36 +776,64 @@ imc pack Alpha --type exmod --out D:\dist\Alpha_w<week>.EXMODZ
 imc setup <target> [--force] [--json]
 imc setup repak [--check] [--force] [--json]
 imc setup imc-handler [--unregister] [--dry-run] [--json]
+imc setup nxm-handler [<token>] [--unregister] [--dry-run] [--json]
+imc setup ue4ss [now] [--force] [--uninstall] [--json]
 imc setup uassetapi [--json]
 imc setup opencode [now] [--force] [--latest] [--json]
+imc setup wiki [--force] [--json]
 ```
 
 Each step is standalone; `setup all` runs them in dependency order: imc-handler → 7zip → uassetapi
-(informational) → pak tool → data → specs → `registry.json` → repos → mods → migrate → mergeoptions,
-then ends with the two informational helpers `duckcli` and `opencode`. Direct `setup duckcli` always
+(informational) → pak tool → ue4ss → data → specs → `registry.json` → repos → mods → migrate → mergeoptions,
+then ends with the four informational helpers `duckcli`, `opencode`, `wiki` and `nxm-handler`.
+Direct `setup duckcli`
+always
 prints the full instructions, even when the tool is installed; direct `setup opencode` always prints
 the availability/local-install status block and then the instructions (even when installed).
 `setup opencode now` is the explicit installer for the internal OpenCode instance (never run by
 `setup all`); `--latest` (only with `now`) ignores the pin and installs the newest stable release.
 Inside `setup all`, a detected `duck`/OpenCode harness (or another configured AI harness, or a local
 internal OpenCode install) prints a short status instead, and only a missing one prints the
-instructions. `setup all` ends by
+instructions. `setup wiki` is info-only inside `setup all`: it reports the local wiki state and
+prints `imc setup wiki [--force]` without touching the network. `setup all` ends by
 naming the only
 target it did **not** trigger: the unselected pak tool (`unrealpak`, or `repak` when
-`pak_tool="unrealpak"`). `uassetapi` is informational: the backend is a build property, not an
+`pak_tool="unrealpak"`). `setup nxm-handler` is **never run by `setup all`** (registering it
+replaces Vortex/Mod Organizer as the current user's `nxm://` handler): the final report only prints
+whether it is registered, what it is good for, and the `imc setup nxm-handler` install hint
+(remove it with `imc setup nxm-handler --unregister`). `uassetapi` is informational: the backend is a build property, not an
 installation, so a build without the bundle still leaves `setup all` successful (the step names the
 `--ue5` rebuild).
 
-- **Positionals**: `<target>` — `7zip`, `repak`, `unrealpak`, `uassetapi`, `data`, `specs`,
-  `registry.json`, `repos`, `mods`, `migrate`, `mergeoptions`, `imc-handler`, `opencode`, `duckcli`,
-  `all`.
-- **JSON**: `{ok, target, steps: [{name, ok}], warnings[]}`. `steps` lists the steps that actually
-  ran (skipped steps are absent). `setup all`'s `steps` includes the information-only `uassetapi`
-  step and the trailing `duckcli`/`opencode` reports; the not-triggered list is printed in text mode
-  only. `setup all` additionally carries
-  `engine` (the same cached engine/pak fingerprint `imc status` reports) and prints its four text
-  lines when a game is configured.
-- **Exit**: `0` usable, `3` setup failure.
+- **Positionals**: `<target>` — `7zip`, `repak`, `unrealpak`, `ue4ss`, `uassetapi`, `data`, `specs`,
+  `registry.json`, `repos`, `mods`, `migrate`, `mergeoptions`, `imc-handler`, `nxm-handler`,
+  `opencode`, `duckcli`, `wiki`, `all`.
+- **JSON**: stdout is **one valid JSON document** streamed as `{"steps": [` with one compact row
+  `{"ok":<bool>,"error":<null|["abort","<KEY>","<msg>"]>,"name":"<step>","details":["..."]}` per
+  finished step (`details` is the string list of human lines logged while that step ran, same text
+  as stderr, in order), `,` lines between rows, then the closing tail:
+  `], "ok": <bool>, "error": <null|["abort","<KEY>","<msg>"]>, "summary":` followed by the compact
+  summary object `{"...targetExtras","target":"<target>","total":<steps>,"warnings":[...]}` alone
+  on its line.
+  The `steps` list contains only steps that actually ran (skipped
+  steps are absent; a `mergeoptions` row whose work is gated still appears with `ok:false`).
+  Lines logged after the step loop (the `setup all` footer, engine fingerprint, missing pak-tool
+  failure) are not attached to the last step's `details`.
+  `setup all`'s steps include the information-only `uassetapi` step and the trailing
+  `duckcli`/`opencode`/`wiki`/`nxm-handler` reports; the not-triggered list is printed in text
+  mode only. `setup all`'s summary additionally carries `engine` (the same cached engine/pak
+  fingerprint `imc status` reports) and prints its four text lines when a game is configured.
+  - The summary `error` is `null` on success and `["abort", "SETUP_<STEP_UPPER_SNAKE>_FAILED",
+    "<msg>"]` (or `SETUP_FAILED` / `COMMAND_ABORTED` for a top-level throw) when the step aborts;
+    the failing step row carries `"error":["abort","<its-own-key>","<msg>"]` and `ok:false`.
+  - Rich target fields live in the nested summary: `setup repak --check` adds `check, installed,
+    pinned, matches`; direct `setup ue4ss` keeps the status fields or the install/uninstall report
+    fields (below); direct failures add `action, code`. Human/progress lines (and warnings) stay on
+    stderr; warnings are collected into `summary.warnings`.
+- **Exit**: `0` usable, `3` setup failure, `1` on a thrown error. `setup ue4ss` keeps its own codes:
+  `0` success/status/already absent, `1` usage/download/hash/layout/IO error, unsupported version
+  or no game folder on a write, `3` unmanaged/partial safety refusal (`unmanaged-conflict` on
+  install, `not-managed` on uninstall).
 
 `setup data` prepares the versioned cache for the installed build. An explicit `setup data` leaves
 real tables on disk: a fingerprint-current FULL dump is reused, and a missing, stale or marker-only
@@ -627,11 +855,73 @@ holds tables only for this path - asset work needs `convert --depot <dir>` on th
 comparison).
 
 `setup repak --check` is **read-only**: it reports the installed `repak --version` against the pinned
-release and exits `0` on a match, `3` when repak is missing or the version differs. `--json` returns
-`{ok, target:"repak", check:true, installed, pinned, matches, steps, warnings}`. `--force` removes the
-existing binary and re-downloads the pinned release (the normal way to recover a broken or outdated
-`repak`). `--check` and `--force` are contradictory, so combining them is refused (exit `1`); run the
-read-only check first, then `--force` only if it reports a mismatch.
+release and exits `0` on a match, `3` when repak is missing or the version differs. `--json` streams
+the step row inside the `steps` document and closes with
+`{ok, error, check:true, installed, pinned, matches, target:"repak", warnings}` (error triplet
+`["abort", "SETUP_REPAK_CHECK_FAILED", "…"]` on a missing/mismatched repak, exit `3`). `--force`
+removes the existing binary and re-downloads the pinned release (the normal way to recover a broken
+or outdated `repak`). `--check` and `--force` are contradictory, so combining them is refused
+(exit `1`); run the read-only check first, then `--force` only if it reports a mismatch.
+
+`setup ue4ss` manages the pinned **UE4SS 4.0.0** core (`UE4SS_v4.0.0.zip`, official release, size +
+SHA-256 verified) in the documented v4 layout only: `<Win64>/dwmapi.dll` (the proxy) plus
+`<Win64>/ue4ss/` (`UE4SS.dll`, `UE4SS-settings.ini`, `Mods/mods.txt`, built-in mods). `<Win64>` is
+derived from `icarus_content_path` (`<Icarus>/Binaries/Win64`) or overridden by `ue4ss_win64_dir`.
+The old flat layout (`<Win64>/UE4SS.dll`, `<Win64>/Mods/`) is **never managed, migrated or
+deleted**: it is detected, reported and backed up unchanged when present during an install.
+
+- **No flag**: read-only status block (Win64 dir, installed/managed/matches-pin, `dwmapi.dll` and
+  `ue4ss/UE4SS.dll` presence, user mods under `ue4ss/Mods`, log, managed-install record, external
+  `ModsFolderPath`/`ModsFolderPaths`/`ControllingModsTxt`/`UE4SS_MODS_PATHS` overrides, legacy
+  notice, backups) plus the manual install/uninstall help (with a blank line above
+  `How to install UE4SS:`); writes nothing and exits `0` (even when the game folder is unresolved,
+  with `resolved:false`).
+- **`now`**: explicit install mode (trigger `cli-now`, `force:false`): downloads (or reuses the
+  cache), verifies and stages the pinned release with the same backup/atomic/additive rules as
+  below. A fresh install or a reinstall/repair of an IMC-managed core proceeds; an unmanaged/partial
+  v4 install is refused with exit `3` (`unmanaged-conflict`, hint `imc setup ue4ss now --force`).
+- **`now --force`**: same as `now` with `force:true` (trigger `cli-now`): also backs up and replaces
+  an unmanaged/partial v4 install.
+- **`--force`** (bare): original install mode (trigger `cli-force`, `force:true`): downloads (or
+  reuses the cache), verifies and stages the pinned release, backs up any existing loader to
+  `<app_temp_dir>/backups/ue4ss-loader/ue4ss_<stamp>/` (last 5 kept per label), installs with
+  atomic writes and `dwmapi.dll` written **last**; additive only (existing non-framework mods under
+  `ue4ss/Mods/`, `mods.txt`, `UE4SS.log` are kept; a player-modified `UE4SS-settings.ini` is kept
+  and the release default is written beside it as `UE4SS-settings.default.ini`). A marker
+  `ue4ss/UE4SS.imc-build.json` is written, the core record
+  `<app_temp_dir>/installs/icarus/ue4ss-core.json` and `<app_temp_dir>/installs/history.jsonl` are
+  updated. A write failure after the backup rolls the loader back. An unmanaged/partial v4 install
+  (proxy or core without the IMC marker/record) is refused with exit `3` (`unmanaged-conflict`),
+  with or without `now`, unless `--force` is given, which backs it up first. Changing from a record
+  of another core version with C++ (`dlls/*.dll`) user mods present adds an ABI warning. `--json`:
+  step row then closing summary whose nested `summary` carries `{action:"install",
+  version, pinned, filesWritten, backupDir, preserved[], legacyLeft, recordPath, marker}` plus
+  `target:"ue4ss"` and `warnings[]` (no top-level `extras`).
+- **`--uninstall`**: backs up the loader to `<app_temp_dir>/backups/ue4ss-loader/uninstall_<stamp>/`,
+  removes `dwmapi.dll` **first**, then deletes only unchanged IMC-owned core files under `ue4ss/`
+  (hash-checked against the record) plus the marker and record; keeps non-framework user mods,
+  player-modified settings/default files (with a warning), `UE4SS.log`, `.dmp` files and unknown
+  files; legacy flat files stay untouched; appends a `uninstall` history entry; exits `0` also when
+  nothing is installed (`wasInstalled:false`, no backup). An unmanaged/partial v4 install is refused
+  with exit `3` (`not-managed`, hint `imc setup ue4ss --force --uninstall`); adding `--force` removes
+  the v4 core paths (still keeping non-framework user mods). `--json`: step row then closing summary
+  whose nested `summary` carries `{action:"uninstall", removed[], kept[], backupDir,
+  legacyLeft, wasInstalled}` plus `target:"ue4ss"` and `warnings[]`.
+- Direct failures (and the read-only status when it throws) emit the failed step row then the
+  closing summary with `ok:false`, `error:["abort","<key>","<msg>"]` and nested summary
+  `{action, code, target:"ue4ss", ...}`, where `code` is one of `unmanaged-conflict`, `not-managed`,
+  `unsupported-version`, `hash-mismatch`, `download-failed`, `layout-invalid`, `io-failed`,
+  `no-game-dir`.
+- Inside `setup all`, the `ue4ss` step installs the pinned core (trigger `setup-all`) when the game
+  folder resolves and nothing is installed; a matching IMC-managed install is skipped (re-run is a
+  no-op); an unresolved game folder prints an info line and does not fail the chain; unmanaged,
+  partial or legacy-only layouts are reported only unless `--force` is given. `setup all` uses
+  the streamed `steps` document above (step rows + closing summary) and collects the step's warnings.
+- Flags/operands: `--force` and `--uninstall` are valid only on `setup ue4ss` (elsewhere exit `1`);
+  `now` is the only operand and is valid on `setup ue4ss` and `setup opencode` (elsewhere exit `1`),
+  and `now` cannot be combined with `--uninstall` (exit `1`). Config keys: `ue4ss_core_version`
+  (only `"4.0.0"`; any other value exits `1` and writes nothing), `ue4ss_win64_dir` (optional Win64
+  override).
 
 `setup uassetapi` reports the **cooked-asset backend this build can use** (`uasset-wasm2`, from
 `ref/uasset-wasm2`, transpiled to a WASI component and compiled into `imc`). It is information only:
@@ -654,6 +944,58 @@ scheme). `--unregister` removes only imc's own key/file, `--dry-run` prints the 
 changing anything, and `setup all` includes the step on supported systems. `imc://docs/*` stays the
 MCP resource namespace and is never downloaded.
 
+`setup nxm-handler` registers `nxm://` (NexusMods' "Mod manager download" links) in the same
+per-user, reversible way: Windows writes `HKCU\Software\Classes\nxm`, Linux writes
+`~/.local/share/applications/nxm-handler.desktop` + `xdg-mime default nxm-handler.desktop
+x-scheme-handler/nxm`, macOS prints the `.app`-bundle instructions. **⚠️ It is opt-in and never
+installed by `setup all`** - registering it makes `imc` the handler instead of Vortex or Mod
+Organizer, so every `nxm://` click for the current user opens `imc mods download "<uri>"` (the
+download accepts the link as-is: no new grammar; an exact-file link works on a free account once a
+NexusMods API key is configured, see `mods download`).
+Inside `setup all` the step is information-only: it reports whether `nxm://` is registered, what it
+is good for, and prints the install hint. Run `imc setup nxm-handler` yourself to register it,
+`imc setup nxm-handler --dry-run` to print the exact plan first, and `imc setup nxm-handler
+--unregister` to remove imc's own key/file and restore a previously saved foreign handler
+registration from `<app_temp_dir>/nxm_handler_restore.json` when one was backed up. Registered
+commands point at the running executable (a source checkout registers the absolute `bun` +
+`imc.ts` paths): re-run the step after moving it.
+
+- **Optional token** (`imc setup nxm-handler <token>`): saves the trimmed NexusMods API key to
+  `config.json` as `nexusmods_apikey` (the same key `mods download` uses; get one at
+  `https://www.nexusmods.com/settings/api-keys`). The API key itself is **never** backed up. The
+  token is never echoed in output or errors; empty/whitespace/control-character tokens and extra
+  operands are refused. It cannot be combined with `--unregister`. Without a token, registration
+  leaves `nexusmods_apikey` unchanged.
+- **Previous-handler snapshot / restore**: before imc replaces a foreign `nxm://` handler
+  (Windows/Linux), its registration is saved once to `<app_temp_dir>/nxm_handler_restore.json`
+  (`{"version":1,"kind":"nxm-handler-restore",…}`): Windows stores the raw `reg.exe export` of
+  `HKCU\Software\Classes\nxm` (base64), Linux stores the previous `xdg-mime` default desktop id.
+  Repeated registrations keep the original restore file; nothing is written when no handler or
+  imc's own handler was registered, and a capture error aborts registration. `--unregister` clears
+  `nexusmods_apikey` (`null`), restores the saved handler, then removes the restore file; with no
+  restore file it just removes imc's handler and clears the key. A corrupt restore file makes
+  `--unregister` warn and leave handler/config/restore file unchanged (a registration replaces it
+  when a foreign handler was captured, and removes it when there is none/imc's own); a failed
+  restore keeps it for a retry.
+- **Vortex previous handler** (Windows): when the cached previous handler's `shell\open\command`
+  executable is `Vortex.exe` (case-insensitive basename; the path comes from
+  `nxm_handler_restore.json`, never hardcoded), registration also turns Vortex's own NXM handling
+  off (`Vortex.exe --get settings.downloads`, then `Vortex.exe --set settings.nexus.associateNXM=false`;
+  builds exposing `settings.downloads.handleProtocol` get that key instead) so Vortex does not
+  re-register itself as the `nxm://` handler on its next start. `--unregister` sets the same key to
+  `true` again after the handler is restored. A failed toggle or a missing `Vortex.exe` only warns
+  (the handler registration/restore itself still succeeds); `--dry-run` prints the plan without
+  launching Vortex; non-Vortex previous handlers (e.g. Mod Organizer) are never touched.
+- **Non-Icarus links**: the saved restore file is also read by `mods download` to forward a valid
+  `nxm://` link that is not an Icarus link (any domain other than `icarus` - another NexusMods game
+  domain or a foreign host) to that previous handler (see `mods download`);
+  missing/corrupt caches fail such a link with `NXM_FORWARD_NO_HANDLER` /
+  `NXM_FORWARD_INVALID_CACHE` (never forwarded to a guessed app).
+- **Dry-run / safety**: `--dry-run` prints the planned handler, restore-file and key actions and
+  changes nothing (no capture, no config write, no restore file); `setup all` never touches config
+  or the restore file. Config and restore-file writes happen only when the handler step itself
+  succeeds. Output never prints key values.
+
 Besides a mod name, the handler also accepts **one http(s) URL operand**, so a download page can link
 straight to a file: `imc://https://host/file.zip` as provided, or the form a browser serializes it to
 (`imc://https//host/file.zip` - host `https`, empty port dropped). It is then downloaded exactly like
@@ -661,9 +1003,18 @@ straight to a file: `imc://https://host/file.zip` as provided, or the form a bro
 `modpack` still gets the post-download `Deploy it now? [y/N]` offer. Only `http`/`https` are accepted
 and both are downloaded (each redirect hop picks its own transport, so an `http` link that upgrades to
 `https` still works); `file:`, `javascript:` and every other scheme stay grammar errors. When the run
-was started from an `imc://` operand, the console is held open with
+was started from an `imc://` or `nxm://` operand, the console is held open with
 `Press any key to close this window...` so the download output stays readable (never in `--json` or a
-piped run).
+piped run), and the run ends with one blank line then a single colored result line - green
+`Downloaded mods: <operands>` on success, red `Failed to download: <failed>` (partial:
+`Downloaded mods: a | Failed to download: b`; a confirmed deploy failure appends ` | Deploy failed`;
+`No mods downloaded` when nothing was written). A forwarded-only non-Icarus `nxm://` run instead prints
+only the one green `Forwarded to previous nxm:// handler: <operand>` line (no duplicate result line),
+then the countdown `Closing in 00:04...` (updated in place each second) from config
+`nxm_forward_timeout` (`"mm:ss"`, default `"00:04"` = 4 seconds; invalid values warn and fall back to
+the default) and closes its own window without a keypress. Top-level errors print the same blank line +
+red line (`Main error: <message>` for unexpected errors, without a stack). `--json` output is
+unchanged.
 
 `setup opencode` is **information only** by default. It prints a status block naming each
 OpenCode install found - the external CLI (desktop bundle / `opencode-cli` / legacy `opencode`,
@@ -683,10 +1034,10 @@ and always exits `0`. External OpenCode detection is the resolved CLI path - Win
 `opencode-cli` on PATH, or legacy `opencode` verified with `-v` + semver (see [AI agents and
 OpenCode](#ai-agents-and-opencode)); the desktop GUI shim is never probed. External resolution
 skips the internal rung so an internal install never hides a working external CLI. Versions come
-from the binary's `-v` output (unknown when it does not run/report). `setup all` runs it last: a
-short status (both installs when present, ` - in use.` on the one `imc` uses) is printed when
-OpenCode, another harness or a local internal install is present, and the full instructions
-otherwise.
+from the binary's `-v` output (unknown when it does not run/report). `setup all` runs it after
+`duckcli` (before the info-only `wiki` report): a short status (both installs when present,
+` - in use.` on the one `imc` uses) is printed when OpenCode, another harness or a local internal
+install is present, and the full instructions otherwise.
 
 `setup opencode now` **installs** the internal OpenCode instance into `config.opencode_dir`
 (default `<app_temp_dir>\opencode`; relative values under `app_temp_dir`, absolute as-is). It
@@ -710,10 +1061,9 @@ same OS/arch asset map. With `--latest`, an existing internal binary is reused o
 version matches the latest tag (otherwise it is updated); a lookup failure exits `3` without
 downloading. `--force --latest` re-downloads the latest release. Exit `0` on success, `3` when
 lookup, download, unpack, config, config-discovery check, version verification or the functional
-check fails. `--json` uses
-the same `{ok, target, steps, warnings}` setup document. `now` is accepted only by `setup opencode`;
-`--latest` only with `setup opencode now`; other operands and `--force`/`--latest` without `now`
-are refused (exit `1`).
+check fails. `--json` uses the streamed `steps` document above. `now` is accepted only by `setup opencode`
+and `setup ue4ss`; `--latest` only with `setup opencode now`; other operands and
+`--force`/`--latest` without `now` are refused (exit `1`).
 
 `setup duckcli` is **information only** too: it reports whether Cyberduck CLI (`duck`) is on
 `PATH` and prints install instructions for Windows/macOS/Linux. `duck` is optional - `imc deploy`
@@ -721,20 +1071,32 @@ prefers native `curl`/`ssh`/`scp`/`sftp` and only needs it for other URL schemes
 `setup all` runs it just before `opencode`: the status when `duck` is installed, the full
 instructions otherwise.
 
+`setup wiki` downloads the repository's `wiki/` tree from GitHub
+(`BananaAcid/icarus-mod-cli`, branch `main`) into `<app_temp_dir>\wiki` (hardcoded folder, the same
+placement rule as `<app_temp_dir>\repak`; no config key). GitHub's recursive tree API lists the
+`wiki/` blobs, each file is downloaded from `raw.githubusercontent.com` and the repo `wiki/` prefix is
+stripped, so the local folder mirrors the published tree (`index.md` + `pages/*.md`). A direct call
+reuses an existing `index.md` unless `--force` (which refreshes it). Files download into a staging
+folder and replace the local wiki only after every file and `index.md` arrived - a failed download
+or tree request exits `3` and leaves the existing copy untouched. `--json` uses the streamed
+`steps` document above. Inside `setup all` the step is info-only: it reports
+whether the local wiki exists and prints `imc setup wiki [--force]`, never downloading.
+
 | flag | values | meaning |
 | --- | --- | --- |
-| `--force` | — | `setup data`/`all`: ALWAYS re-extract the complete game data (direct mode bypassed; the cache folder is purged first, so the result is exactly what `data.pak` ships); with `setup data --week/--depot` it replaces an existing same-week depot table cache; `setup repak`: remove and re-download the pinned binary; `setup opencode now`: remove and re-download the internal OpenCode binary. Every other `setup` target has no `--force` switch and rejects it (exit `1`), including `setup opencode` without `now` |
+| `--force` | - | `setup data`/`all`: ALWAYS re-extract the complete game data (direct mode bypassed; the cache folder is purged first, so the result is exactly what `data.pak` ships); with `setup data --week/--depot` it replaces an existing same-week depot table cache; `setup repak`: remove and re-download the pinned binary; `setup wiki`: refresh the downloaded local wiki; `setup opencode now`: remove and re-download the internal OpenCode binary; `setup ue4ss [now]`: install/reinstall/repair the pinned UE4SS 4.0.0 core (`now` alone refuses an unmanaged/partial v4 install with exit `3`; `--force` or `now --force` backs it up and replaces it; with `--uninstall`, `--force` also removes an unmanaged/partial v4 install). Every other `setup` target has no `--force` switch and rejects it (exit `1`), including `setup opencode` without `now` |
 | `--week` | integer | `setup data` only: unpack the stored `depot_w<n>[-k]` depot's tables for release week n into `game_data_dir` (mutually exclusive with `--depot`; a miss is an error) |
 | `--depot` | num or dir | `setup data` only: same target rules as `convert --depot <num\|dir>` (a listing number or a folder); unpack that depot's tables into `game_data_dir` |
 | `--check` | — | `setup repak` only: report the installed version against the pin (exit `0` match, `3` missing/mismatch); changes nothing and cannot be combined with `--force` |
 | `--latest` | — | `setup opencode now` only: ignore the pinned release and download/install the latest stable OpenCode release from GitHub; reuses an existing binary only when its version matches the latest tag; refused on every other target or without `now` (exit `1`) |
-| `--unregister` | — | `setup imc-handler` only: remove the per-user `imc://` registration |
-| `--dry-run` | — | `setup imc-handler` only: print the plan, change nothing |
+| `--unregister` | - | `setup imc-handler` / `setup nxm-handler` only: remove the per-user scheme registration (only imc's own key/file); on `nxm-handler` it also clears `nexusmods_apikey`, restores any saved previous handler registration from `<app_temp_dir>/nxm_handler_restore.json` (removing that file), and when that previous handler was `Vortex.exe` re-enables Vortex's own nxm:// handling (`Vortex.exe --set settings.nexus.associateNXM=true`) |
+| `--dry-run` | - | `setup imc-handler` / `setup nxm-handler` only: print the plan (handler, restore file, key and Vortex-toggle actions), change nothing |
+| `--uninstall` | — | `setup ue4ss` only: remove the IMC-managed UE4SS v4 core (`dwmapi.dll` first, backup first, user mods and modified settings kept; unmanaged/partial needs `--force --uninstall`); refused on every other target (exit `1`) |
 
 ## config
 
 ```powershell
-imc config [--json] [--descriptions] [--initial]
+imc config [--descriptions] [--initial] [--json]
 ```
 
 Print every effective config key, value and description (defaults + `config.json` store), followed
@@ -753,6 +1115,17 @@ by the two resolved runtime keys `gameMods` and `permissiblePath`.
   the bundled keys.
 
 `gameMods` / `permissiblePath` are computed per run and never written to the config store.
+
+- **Secrets are masked**: config values whose key name looks like a credential (`apikey`, `api_key`,
+  `token`, `secret`, `password` - including unknown store-only keys such as
+  `nexusmods_apikey_project_*`) print as `***` in text and in `--json` when set; `null`/unset stays
+  `null`. `--descriptions` prints no values, and `--initial` shows the shipped default (`null` for
+  `nexusmods_apikey`).
+- **`nexusmods_apikey`**: the NexusMods API key used by every Nexus download (config store or
+  `-c` overlay); `imc setup nxm-handler <token>` writes it and `--unregister` clears it (see
+  the `setup` section). Get a free key at `https://www.nexusmods.com/settings/api-keys`; precedence is env
+  `IMC_NEXUSMODS_APIKEY` > this key > legacy env `IMC_NEXUS_API_KEY` > `<app dir>/credentials.json`
+  (`{"nexus":{"apiKey":"…"}}` or flat `nexus_api_key`). Discovery/search stays anonymous.
 
 ## start (MCP server)
 
@@ -905,7 +1278,7 @@ Offline verdict for the weekly loop: is a repack/deploy needed?
 ## repos
 
 ```powershell
-imc repos [--json] [-s|--simple]
+imc repos [--fresh] [-s|--simple] [--json]
 ```
 
 List the configured repo sources.
@@ -916,9 +1289,9 @@ List the configured repo sources.
   `imc mods` when stdout is an interactive terminal).
 - **`-s` / `--simple`**: print only the repo URLs, one per line (plain text, never colored).
   Works on `imc repos` and `imc mods list`; refused with `--json`.
-- **JSON**: `{repos:[{url, type, typetitle, registries}], total}` — `registries` lists the delivering
-  list source(s) as `[{type, name}]` (`type` = lowercase registry type id, `name` = the configured
-  entry name).
+- **JSON**: `{repos:[{url, type, typetitle, registries}], summary:{total}}` (a compact single-line
+  document; no `ok`/`error`) - `registries` lists the delivering list source(s) as `[{type, name}]`
+  (`type` = lowercase registry type id, `name` = the configured entry name).
 - **Sources**: `config.registries` is an ORDERED array of `{type, url, name}` entries; array order is
   the setup/display order and the same type may appear several times. `type` is the registry kind
   (`rj`, `gist`, `lrf`, `cfr`, `nmr`), `url` that source's URL/file/domain, `name` its unique identity
@@ -954,7 +1327,7 @@ List the configured repo sources.
 ## data
 
 ```powershell
-imc data [--json] [--fresh]
+imc data [--fresh] [--json]
 ```
 
 List cached game-data builds, their content weeks and build ids.
@@ -975,7 +1348,7 @@ List cached game-data builds, their content weeks and build ids.
 ## game updates
 
 ```powershell
-imc game updates [--json] [--fresh]
+imc game updates [--fresh] [--json]
 ```
 
 Detailed client/server update status (installed vs available build, week, action).
@@ -1000,7 +1373,7 @@ imc update [<latest|version>] [--pre-release] [--json]
 ## mods (list / search)
 
 ```powershell
-imc mods [<term>] [-d] [-r] [--json] [--fresh] [-f <f> ...] [-s] [--files]
+imc mods [<term>] [-d] [-r] [--fresh] [-f <f> ...] [-s] [--files] [--image|-i] [--json]
 ```
 
 List every mod in the merged repos, or fuzzy-search.
@@ -1021,36 +1394,110 @@ List every mod in the merged repos, or fuzzy-search.
   `id:OLYMPUS*` can hit a mod by name — the listing's `id:` column is the machine id. `*` in the
   operand is a glob over the whole id (`id:olympus*`, `id:*olympus*`, `id:owner/*`); use `id:/re/`
   for a full regex.
-- **JSON**: a streamed array `{…, mods:[…], total}`; every record carries `repo` and `registries`
-  (`[{type, name}]` of the list source(s) that delivered the repo — `type` is the lowercase registry
-  id, `name` its title). No `repositoryType` field: the parser stays a filter/text concern
-  (`repotype:`, `repoType:`).
+- **JSON**: streamed `mods` document with informational rows (no row `ok`/`error`) and closing
+  `{ok:true, error:null, summary:{search, filters?, total}}` (`search` is `""` for bare listing or
+  the term; `filters` appears when display filters were used); every record carries `repo` and
+  `registries` (`[{type, name}]` of the list source(s) that delivered the repo — `type` is the
+  lowercase registry id, `name` its title). No `repositoryType` field: the parser stays a
+  filter/text concern (`repotype:`, `repoType:`). A zero-match search is a successful listing
+  (`ok:true`, `total:0`, exit `0`).
 - **Text**: the tail is `| repoType: <parser title> | registry: <registry title(s), joined " + ">`
   (e.g. `repoType: Local Repository Path | registry: Local Registry File`).
-- **Flags**: `--description`, `--readme`, `--files`, `-f`, `--fresh`, `-s`/`--simple`.
+- **Flags**: `--description`, `--readme`, `--files`, `--image`/`-i`, `-f`, `--fresh`, `-s`/`--simple`.
 - **`-s`, `--simple`**: hide the path/URL columns (`file:`, `modinfo:`, `repo:`) from the text rows;
   `id:`, week, registry and pin state stay. Text only — with `--json` the document keeps every
   field, so the pair is refused.
 - **`--readme` source**: a `mij` entry's own `readmeURL` is preferred. A shared author
   document is narrowed to that mod's `#`/`##`/`###` section; a dedicated readme is shown whole.
   The repo-level README is only the fallback: no `readmeURL`, or one that cannot be resolved/read.
-  `nmr` rows use that mod's full Nexus description (fetched lazily per mod); `cfr`/`mir` serve their
-  section/inline readme.
+  `nmr` rows use that mod's full Nexus description (fetched lazily per mod, with its BBCode/HTML-ish
+  text normalized to Markdown); `cfr`/`mir` serve their section/inline readme.
+- **`--image`, `-i`** (text output only): valid only on `imc mods "<search term>"`; refused with `--json`,
+  on bare `imc mods`, on `mods update` and on every other command. Prints an inline image under each
+  matched row whose entry has an `imageURL` (fallback `image`), using the Kitty graphics protocol
+  (PNG passed through; JPEG decoded and re-encoded as PNG) or Sixel (6x6x6 palette, resized to fit).
+  Detection uses environment variables plus a TTY stdout only (no terminal queries, no stdin):
+  `TERM`/`TERM_PROGRAM` hints (including Windows Terminal via `WT_SESSION` -> Sixel), disabled under
+  `tmux`/`screen`/Zellij and `TERM=dumb`. `IMC_IMAGE_PROTOCOL=kitty|sixel|off` forces a protocol
+  (bypasses TTY/multiplexer detection) or disables images. An unsupported terminal is a silent no-op
+  — byte-identical output, same exit code, zero image fetches; fetch/decode/render failures are
+  swallowed. PNG, JPEG and WebP are supported (WebP is common from the Nexus CDN; everything else
+  skipped); images are cached as raw bytes under
+  `<app_temp_dir>\image_cache\<sha256(url)[0..31]>.bin`, honoring `info_cache_timeout` (`--fresh`
+  refetches), and failures are never cached. The MCP typed tool `imc_mods_list` always passes
+  `--json`, so `--image` is not exposed there.
 
 ## mods download
 
 ```powershell
-imc mods download <mod> [<mod> ...] [--out <dir>] [--json] [-f <f> ...]
-imc mods download [-d] [-r] [--json] [-f <f> ...] [-s]
+imc mods download <mod> [<mod> ...] [--out <dir>] [-f <f> ...] [--nexusmods-allow-open|-n] [--json]
+imc mods download [-d] [-r] [-f <f> ...] [-s] [--json]
 ```
 
 Download mods by name, stable id, per-file id or URL. With **no names** it lists what is already
 downloaded (local only, no network).
 
 - **Nexus links**: `<mod>` may be our marker `nexus://<domain>/<id>` or the site's
-  `nxm://<domain>/mods/<id>/files/<fid>?key=…&expires=…`. A full link pins the exact file and
-  authorizes one `download_link` call with the pair (works on a free account, no API key). The pair
-  is never stored or echoed; collections are rejected. Quote the link in the shell.
+  `nxm://<domain>/mods/<id>/files/<fid>?key=…&expires=…`. Every Nexus download requires a NexusMods
+  API key (free accounts included): set `nexusmods_apikey` in the config or env
+  `IMC_NEXUSMODS_APIKEY` (legacy `IMC_NEXUS_API_KEY` / `credentials.json` still work); get a free
+  key from `https://www.nexusmods.com/settings/api-keys`. Without a key the command stops before any
+  request - even for a full link - and prints the free-key URL. A full link pins the exact file and
+  authorizes one `download_link` call with the pair on a free account, but the pair never replaces
+  API authentication (`apikey` header). The pair is never stored or echoed; collections are
+  rejected. Quote the link in the shell.
+- **NexusMods free-account browser-assisted downloads**: when the API refuses a download for a free
+  account (HTTP 403), pass `--nexusmods-allow-open` (`-n`) to let imc open a visible Chrome/Edge
+  (CDP) or Firefox (BiDi) window on the mod page - never headless and never the user's normal
+  profile: a dedicated persistent profile under `<app_temp_dir>/nexus_browser/<browser>/profile`
+  keeps the login and Turnstile/Cloudflare clearance once solved. Log in and click Vortex /
+  **Mod manager download**; imc captures the nxm link in-process (no `nxm://` handler is launched),
+  closes the browser and downloads through the normal API path with the captured pair. Page URL:
+  the mod page, `?tab=files&file_id=<fid>&nmm=1` when a file is known/pinned, `?tab=files&nmm=1` for
+  a multi-file mod without a selector. Without the flag that item fails with an error naming
+  `--nexusmods-allow-open` (no browser opens), the other names still download, the item counts as
+  failed and the exit code is `1` (all failed) / `2` (partial). Requires a NexusMods API key
+  (checked before any browser opens); Windows and Linux only (macOS gets an unsupported-platform
+  error). Browser choice: config `nexusmods_browser` = `auto` (default, silent: first installed of
+  Chrome, Edge, Firefox) or explicit `chrome`/`edge`/`firefox`; an unknown value warns once per
+  value and falls back to `auto`. The visible window is interactive: closing it without clicking,
+  or a capture failure, fails that item and the run continues.
+- **NexusMods selectors**: append one trailing selector to a Nexus operand/name. `@file:<fid>` pins
+  that exact Nexus file id (archived rows allowed; an unknown id errors before any browser opens).
+  `@file:<glob>` picks the first CURRENT (`category` not `ARCHIVED`/`OLD_VERSION`) file whose name
+  matches the case-insensitive `*` glob in API order (multiple matches take the first; no match
+  errors listing the current files). `@type:<value>` requires a UNIQUE exact case-insensitive
+  match and never globs: on Nexus it matches the current file extension (`detectedFileExtension`,
+  else the name suffix; two current `zip` files are an ambiguity error listing both), on ordinary
+  entries the modinfo `type`, a `files` key (except `nexus`) or a single-file URL extension; GitHub
+  release assets are never selected by `@type:`. Values cannot contain spaces, `/` or `#` (use `*`
+  to bridge filename parts); only one trailing `@` qualifier is parsed per token (a `#` tail is the
+  branch); an empty `@file:`/`@type:` falls back to the generic `@<version>` qualifier; `@file:` is
+  Nexus-only (on other entries/local surfaces it errors). A Nexus link operand takes the same
+  trailing selectors/qualifiers (`nexus://icarus/294@file:1987`, short `nxm://...`); a selector
+  cannot be combined with a full `nxm://.../files/<fid>` link that already names a file. The sidecar records `nexusFileId` /
+  `nexusFileName` (plus `nexusFileGlob` / `nexusFileType` for a glob/type selection) so `mods update
+  all` re-resolves the glob/type against the new file list instead of reusing a stale file id.
+- **`nxm://` links**: with `setup nxm-handler` installed (opt-in, never part of `setup all`; see
+  the `setup` section), clicking a page's **Mod manager download** link runs this command with the
+  `nxm://…` URL. That replaces Vortex/Mod Organizer as the current user's `nxm://` handler;
+  `imc setup nxm-handler --unregister` removes only imc's registration. When the previous handler
+  was `Vortex.exe`, `setup nxm-handler` also turns Vortex's own NXM handling off so a Vortex start
+  does not overwrite the imc handler (`--unregister` re-enables it). The same `nxm://` link
+  works manually as a quoted operand.
+- **Non-Icarus `nxm://` links**: a valid `nxm://` operand that is not an Icarus link (any domain
+  other than `icarus` - another NexusMods game domain even when an `nmr` registry matches it, or a
+  foreign host) is not resolved or failed as a mod - it is forwarded raw to the previous `nxm://`
+  handler that `setup nxm-handler` saved in
+  `<app_temp_dir>/nxm_handler_restore.json` (Windows: the saved `.reg` `shell\open\command` with
+  `%1`/`%L`; Linux: the saved `*.desktop` `Exec=` found via XDG dirs), spawned detached as an
+  argument array (never a shell). The raw URI including `?key=&expires=` reaches the handler but is
+  never logged or echoed; all text uses the credential-free display. A forwarded item counts as
+  **success** (`forwarded: true`, `archive: null`, not a download). Missing cache fails with
+  `NXM_FORWARD_NO_HANDLER`; corrupt/mismatched-platform/unusable cache with
+  `NXM_FORWARD_INVALID_CACHE`; missing Linux desktop entry or spawn failure with
+  `NXM_FORWARD_FAILED`. Malformed `nxm://` links (e.g. a `www.nexusmods.com` host) and collections
+  keep their existing resolver errors.
 - **`imc://` links**: with `setup imc-handler` installed, clicking `imc://download/<mod>` (or the
   short `imc://<mod>`) runs this command. The same forms work manually. Besides a mod name the operand
   may be one http(s) URL - `imc://https://host/file.zip`, or the browser's
@@ -1058,7 +1505,11 @@ downloaded (local only, no network).
   argument. `imc://docs/*` is reserved for the MCP resources and never downloads; other schemes
   (`file:`, `javascript:`, `ftp:`), flags, path separators and query junk (mod names) are rejected.
   When an `imc://` operand was passed, the console stays open after the run
-  (`Press any key to close this window...`), except in `--json` mode or a non-TTY run.
+  (`Press any key to close this window...`), except in `--json` mode or a non-TTY run, and the run
+  ends with one blank line then a green `Downloaded mods: <operand>` or red error line (see the
+  handler section above). A forwarded-only non-Icarus `nxm://` run skips the duplicate result line
+  (keeping only `Forwarded to previous nxm:// handler: <operand>`) and auto-closes after
+  `nxm_forward_timeout` (`"mm:ss"`, default `"00:04"`) with a live `Closing in mm:ss...` countdown.
 - **Merged packs**: after a successful download whose filename contains `modpack`/`merged_mod`, or
   whose archive contains `Icarus/Content/Paks/mods/*Merged_Mod_P.pak`, an interactive terminal is
   asked `Deploy it now? [y/N]` (default **No**). Non-TTY runs never prompt - they print the exact
@@ -1079,16 +1530,38 @@ downloaded (local only, no network).
   every printed line and JSON record. Both `http://` and `https://` URLs are downloaded; each redirect
   hop uses its own scheme's transport, so an `http` link that upgrades to `https` still completes.
 - **Default target**: `downloads_dir` (relative under `app_temp_dir`).
-- **NexusMods**: the API download link needs a key. Without one (or on a free account) the command
-  prints the mod page and a `Manual download:` line naming the configured `downloads_dir` where the
-  browser archive belongs.
-- **JSON (names)**: NDJSON — `{name, ok, archive, version, author, week, repo, mergedPack,
-  deploySignals, deploySuggested}` per name, then `{ok, downloaded, failed, deployFailed, mods:[…]}`.
-  For a URL download `week` falls back to the `w<n>` token in the archive name (`"262"`) when the
-  source entry carries none.
-- **JSON (listing)**: streamed array of local rows.
+- **NexusMods**: the API download link always needs an API key — anonymous discovery/search still
+  works without one. Without a key (or with an invalid one, or on a rejected/expired nxm pair) the
+  command prints the reason, the mod page and a `Manual download:` line naming the configured
+  `downloads_dir` where the browser archive belongs. On a free account, a full `nxm://` link's pair
+  authorizes the download on top of the API key; premium accounts can download in-app. Nexus
+  downloads are saved under a meaningful filename with the archive's canonical extension
+  (`.7z`/`.zip`/`.pak`/`.EXMOD`): an opaque CDN URL path (UUID) is not used as the name - the saved
+  name comes from the response `Content-Disposition` filename, then the Nexus file metadata
+  (`modFiles.name` + `detectedFileExtension`), then the entry display name, and the extension is
+  sniffed from the archive bytes as a last resort. Verification, extraction routing and the
+  `.modinfo.json`/`.readme.md` sidecars use that same final name/base.
+- **JSON (names)**: streamed `mods` document - per-name row `{ok, error, name, archive, version,
+  author, week, repo, mergedPack, deploySignals, deploySuggested}`; a failed name carries
+  `{ok:false, error:["error","<KEY>","<msg>"], name, archive:null}`; a forwarded foreign `nxm://`
+  success carries `{ok:true, error:null, name, archive:null, forwarded:true}` and is not counted as
+  downloaded/failed; closing `ok`/`error` with `summary:{downloaded, failed, total, deployFailed}`
+  (`total` = requested operands) plus
+  optional `forwarded` only when > 0 (`error` is `["abort","DEPLOY_FAILED","…"]` only
+  when a requested deploy failed). A forwarded-only run exits `0` (`ok:true`); forward failures
+  use keys `NXM_FORWARD_NO_HANDLER`, `NXM_FORWARD_INVALID_CACHE` or `NXM_FORWARD_FAILED` and follow
+  the normal failed-count exit codes (`1` all failed, `2` partial). For a URL download `week` falls
+  back to the `w<n>` token in the archive name (`"262"`) when the source entry carries none. A
+  browser-assisted success may add `browserOpened: true` and `fileId`; a needs-flag failure uses
+  key `NEXUS_NEEDS_FLAG` with a message naming `--nexusmods-allow-open` (there is no `skipped`
+  key). See [`JSONOUTPUT.README.md`](JSONOUTPUT.README.md) for the row error keys and a full
+  example.
+- **JSON (listing)**: streamed `mods` document with local rows and closing
+  `{ok:true, error:null, summary:{dir, filters, total}}` (`filters` always an array of raw filter
+  strings).
 - **Flags**: `--out <dir>` root override; `-f` selects/picks files; `-s`/`--simple` (empty listing)
-  hides the `file:`/`modinfo:`/`repo:` columns.
+  hides the `file:`/`modinfo:`/`repo:` columns; `-n`/`--nexusmods-allow-open` (online downloads
+  only) allows the visible NexusMods browser click.
 - **Download pins**: a trailing `@release:<tag>` or `@asset:<id>` picks the exact GitHub release /
   release-asset to download instead of the entry's rolling file URL (e.g.
   `imc mods download "SalJam_Workshop_Deployables@asset:123456"`). `@release` selects that release's
@@ -1105,30 +1578,53 @@ downloaded (local only, no network).
 ## mods extract
 
 ```powershell
-imc mods extract <mod> [<mod> ...] [--out <dir>] [--unpacker repak|unrealpak] [--json] [-f <f> ...]
-imc mods extract [-d] [-r] [--json] [-f <f> ...] [-s] [--out <dir>]
+imc mods extract <mod> [<mod> ...] [--out <dir>] [--unpacker repak|unrealpak] [-f <f> ...] [--json]
+imc mods extract [-d] [-r] [-f <f> ...] [-s] [--out <dir>] [--json]
 ```
 
-Unpack downloaded mods the mod-manager way (`.EXMODZ`, `.MODPACKZ`, `.pak`, bundles). With **no names**
-it lists the extracted mods and marks locally patched ones (`+<n>` build counter, e.g. `v2.2+1`).
+Unpack downloaded mods the mod-manager way (`.EXMODZ`, `.MODPACKZ`, `.bundle.zip`, `.pak`,
+bundles). `.bundle.zip` is routed as an archive. With **no names** it lists the extracted mods and
+marks locally patched ones (`+<n>` build counter, e.g. `v2.2+1`).
 
+- **UE4SS components**: folders detected as UE4SS mods (`UE4SS Mods/<Name>/`,
+  `<...>/ue4ss/Mods/<Name>/`, bundle-root `<Name>/`) are normalized to the canonical
+  `<extracted>/ue4ss/<Name>/` layout (identical files dedupe, differing files warn and keep the
+  first by rank order). The `.imc-import.json` sidecar records
+  `{schemaVersion: 1, source, ue4ss: [{name, kind, path}], conflicts?: [{name, file, kept, skipped}]}`.
+  Human output adds `ue4ss: N mod(s)`. Loader/framework files (`dwmapi.dll`, `UE4SS.dll`,
+  `UE4SS-settings.ini`, `UE4SS.log`, `mods.txt`, `*.dmp`, `UE4SS_SDK_Backends/`) are dropped from
+  every extracted tree except under `data/` and `_imc/`. Bundle child folders lose the `NN_` prefix
+  only when the stripped name is unique among bundle children and does not collide with another
+  top-level entry; duplicate names stay separate (`01_Teleporter/`, `02_Teleporter/`) and are never
+  merged. A scanned folder root that directly contains `Scripts/*.lua` and/or `dlls/*.dll` is itself
+  a component (root-as-component): extraction relocates that tree to `ue4ss/<Name>/` (top-level
+  `ue4ss/`, `.imc-import.json`, `.bundle.json`, `.modbundle.json` stay at the root; a synthesized
+  metadata `.EXMOD` stays at the container root, never inside the source), named from the archive
+  stem or target folder basename; `data`/`_imc`/`ue4ss`/`ue4ss mods`/loader folder/framework mod
+  names are never root components.
 - **Default target**: `extracted_dir` (relative under `app_temp_dir`).
-- **JSON (names)**: NDJSON — `{name, ok, dir, error}` per name, then
-  `{ok, extracted:[{name,dir}], failed:[{name,error}], total}`.
-- **JSON (listing)**: streamed array of local rows.
+- **JSON (names)**: streamed `mods` document - per-name row `{ok, error, name, dir, ue4ss}` (a
+  failure row keeps `dir:null`, `ue4ss:[]` and an `["error","<KEY>","<msg>"]` triplet); closing
+  `ok`/`error` with `summary:{extracted, failed, total}` (`error` always `null`; per-item failures
+  are in rows).
+- **JSON (listing)**: streamed `mods` document with local rows and closing
+  `{ok:true, error:null, summary:{dir, filters, total}}`.
 - **Flags**: `--out`, `--unpacker`, `--force` (overwrite a locally patched extracted mod), `-f`,
   `-s`/`--simple` (empty listing: hide the `file:`/`modinfo:` columns).
+- **Exit**: `0` all names extracted, `1` all failed (or a usage error), `2` partial.
 
 ## mods meta
 
 ```powershell
-imc mods meta ["*"|"all"|<mod> ...] [--force] [--fresh] [--json] [-f <f> ...]
+imc mods meta ["*"|"all"|<mod> ...] [--force] [--fresh] [-f <f> ...] [--json]
 ```
 
 Back-fill `.modinfo.json` / `.readme.md` sidecars from cached repo modinfos. With **no names** it
 lists the downloads store and sidecar status.
 
-- **JSON**: `{written, present, failed, records:[…]}`.
+- **JSON**: pretty single-document summary `{archives:[...], summary:{total, withModinfo,
+  withReadme, missing}}` (list mode) and `{records:[...], summary:{written, present, failed,
+  total}}` (write mode).
 - **Readme source**: the same per-mod `readmeURL` rule as `imc mods --readme` (shared document
   narrowed to the mod's section; the repo-level README is the fallback when there is none or it
   cannot be read).
@@ -1141,37 +1637,68 @@ lists the downloads store and sidecar status.
 ## mods update
 
 ```powershell
-imc mods update [--json] [--fresh] [--names] [-s|--simple] [-f <f> ...]     # compare installed vs repos
-imc mods update ["*"|"all"|<mod> ...] [--json] [--fresh] [--names] [-f <f> ...] # re-download updates
-imc mods update <mod> [<mod> ...] [--json] [-f <f> ...]                         # named update
+imc mods update [--fresh] [--names] [-s|--simple] [-f <f> ...] [--json]     # compare installed vs repos
+imc mods update ["*"|"all"|<mod> ...] [--fresh] [-f <f> ...] [--nexusmods-allow-open|-n] [--json] # re-download updates
+imc mods update <mod> [<mod> ...] [-f <f> ...] [--nexusmods-allow-open|-n] [--json]  # named update
 ```
 
 - **Bare**: compare every installed mod against the repos (flat downloads **and** the `_pinned`
   vault). `--simple`/`-s` keeps only updates/warnings. `--names` switches the block header from the
-  repo id to the human mod name; a named-only update refuses `--names` (no compare header).
+  repo id to the human mod name; it is bare-update only (refused with `all`/`*` and named updates,
+  which print no compare header).
 - **Layout**: each block is streamed line by line — header row, then per-compare rows with the
   local version right-aligned in 13 columns starting at column 60, `  →  `, and the online version
   left-aligned right after the arrow (not padded). Versions print raw (no `v` prefix). On an
   interactive TTY an update colors the online version from the first differing part onward
   (patch green, minor teal, major red); equal/pinned versions are dim. The local version comes from
   the `.modinfo.json` sidecar, falling back to the extracted `*.EXMOD` when the sidecar omits it.
-  The stderr activity line is erased before every block and after the pass, so it never bleeds into
+  The stderr progress block is erased before every block and after the pass, so it never bleeds into
   the report, and a blank line separates the last block from the final `Compared …` summary.
 - **Pins**: a pinned mod's block adds a `- pinned` / `- pinned (permanently)` version row, and when
   the store has any pin the report ends with `- pinned: <names|(none)>` and
   `- pinned (permanently): <names|(none)>` (both tiers, taken from the store — a permanent pin has no
   flat sidecar to compare, so it is also scanned from `_pinned`).
-- **JSON (bare)**: `{checked, mods:[…], total, shown, summary:{upToDate,updates,warnings}}`. Each
-  record carries `name` and `id` (the primary repo id, or the name when none). A pinned record
-  carries `pinned:"update"|"permanent"` (+`pinnedVersion`) and a
-  `{source:"pinned",kind:"pinned",text}` entry in `compares`.
-- **JSON (`all`/`*`)**: the same document plus `updateAll:{targets,candidates,downloaded,failed,
-  pinned,pinnedMods,updatedMods,failedMods}`.
-- **Names**: NDJSON — `{name, ok, installed, repo, error}` per name, then
-  `{ok, updated:[{name,installed,repo}], failed:[{name,error}], total}`.
-- `mods update all` only downloads; follow with `mods extract` before repacking. Its text summary
-  also prints the two pin-tier lines (store-wide), including permanent pins excluded from the
-  installed scan.
+- **JSON (bare)**: streamed `mods` document. Each row is a compare record (no `ok`/`error`):
+  `{name, id, downloadedVersion, onlineVersion, extractedVersion, compares:[{source,kind,text}]}`,
+  where `name` and `id` are the primary repo id (or the name when none). A pinned record carries
+  `pinned:"update"|"permanent"` (+`pinnedVersion`) and a
+  `{source:"pinned",kind:"pinned",text}` entry in `compares`. Closing tail has top-level
+  `"checkedAt"` (ISO 8601), `ok: true`, `error: null` and nested
+  `summary:{upToDate, updates, warnings, total, shown}` (`total` = checked mods, `shown` = emitted
+  rows after `--simple`). An empty store closes with `ok:true`, `error:null`, zero counts, exit `0`;
+  a `-f` filter selecting nothing closes with `ok:false`,
+  `error:["error","UPDATE_FILTER_NO_MATCH","…"]`, zero summary and exit `1`.
+- **JSON (`all`/`*`)**: the same streamed document; the stream opens before any download so
+  compare rows stream as they finish and human download/progress lines stay on stderr; closing `ok`
+  is `failedMods.length === 0`, `error:null`, and `summary` flattens the update-all counts after
+  `upToDate/updates/warnings/total/shown`: `targets, candidates, downloaded, failed, pinned,
+  pinnedMods, updatedMods, failedMods` (`total` is the number of expanded targets);
+  when at least one update used the browser it also adds `browserOpened:<n>` and
+  `browserOpenedMods:[<names>]` (omitted otherwise). There is no top-level `updateAll`.
+- **Names**: streamed `mods` document — per-name row `{ok, error, name, installed, repo}` (failure
+  row has `installed:null, repo:null` and an `["error","<KEY>","<msg>"]` triplet); closing `ok`/
+  `error` with nested summary `{updated, failed, total}` (`error` always `null`). A browser-assisted
+  success record may add `browserOpened: true` and `fileId`; a needs-flag failure uses key
+  `NEXUS_NEEDS_FLAG` with a message naming `--nexusmods-allow-open`.
+- **NexusMods browser-assisted updates**: free-account NexusMods downloads behave exactly as in
+  `mods download`: without `--nexusmods-allow-open`/`-n` the item fails with an error naming the
+  flag (no browser opens), the other items continue and the exit code is `1` (all failed) / `2`
+  (partial); with the flag a visible Chrome/Edge/Firefox window opens on the file page (never
+  headless; dedicated profile under `<app_temp_dir>/nexus_browser/<browser>/profile`), captures the
+  user's Vortex / "Mod manager download" click, closes and downloads through the API. Needs a
+  NexusMods API key (checked before any browser opens); Windows and Linux only (macOS unsupported).
+  Browser choice: config `nexusmods_browser` = `auto` (default) or `chrome`/`edge`/`firefox`.
+  `@file:<fid-or-glob>` / `@type:<value>` selectors work on named updates; `mods update all`
+  re-resolves the sidecar's remembered `nexusFileGlob` first, else `nexusFileType`, against the
+  current file list of the new version (never a stale `nexusFileId`; an ambiguous remembered type
+  errors). Bare `mods update` (compare) and `-s` reject the flag.
+- `mods update all` only downloads; follow with `mods extract` before repacking. It runs the
+  compare pass **without printing the comparison list**: text output is only the download lines and
+  the final `Update all:` summary (warnings are counted there; run bare `mods update` for the full
+  compare report). Its text summary also prints the two pin-tier lines (store-wide), including
+  permanent pins excluded from the installed scan. `--json` keeps the complete compare document
+  (`mods` compare rows, `checkedAt`, `ok`/`error`, `summary` with the compare counts and the
+  flattened update-all counts; no `updateAll` key).
 - **Pins**: a mod pinned with `imc mods pin <name>` is skipped by `mods update all` and by a
   plain named update (reported under `pinned` / `pinnedMods`); an explicit `@release:`/`@asset:`
   operand overrides the pin for that one download. Bare `mods update` still compares pinned mods but
@@ -1186,9 +1713,17 @@ imc mods unpin [<mod> ...] [--json]                   # remove protection; no na
 
 - The pin store is `<downloads_dir>\.imc-pins.json`, so it travels with a copied downloads folder.
 - Bare `mods pin` / `mods unpin` list the current pins and their tier (`update-only` or
-  `permanent vX -> _pinned\<file>`); `--json` returns `{ok, action, file, pins}` (list) or
-  `{ok, action, file, added, alreadyPinned, removed, notPinned, permanent, restored, pins}`
-  (mutation).
+  `permanent vX -> _pinned\<file>`); `--json` returns `{pins, summary:{total, file}}` (list) or
+  `{pins, summary:{total, action:"pin", file, added, alreadyPinned, permanent}}` / unpin
+  `{pins, removed, restored, notPinned, summary:{total, action:"unpin", file}}` (mutation; no
+  `ok`/`error`; each `removed` entry is the full former pin object `{name, pinnedAt, permanent?,
+  version?, file?, base?}`, same shape as a `pins[]` row; each `restored` entry is that former
+  permanent pin object plus `files` = the files moved back from `_pinned/`; `notPinned` lists the
+  operands that were not pinned).
+- A plain `mods pin <name>` does not require the mod to be downloaded: an unknown name is recorded
+  verbatim (no warning, exit `0`), which is useful to pre-pin a name before its first download.
+  `--permanent` requires a downloaded mod with a `.modinfo.json` sidecar and archive (otherwise
+  exit `1`).
 - `--permanent` / `-p` also **moves** the archive plus its `.modinfo.json` / `.readme.md` sidecars
   into `<downloads_dir>\_pinned\` and renames them `<name>_v<version>.<ext>` (collision-safe
   `_2` suffix). The flat downloads dir stays clean; the pin row records `permanent, version, file,
@@ -1205,7 +1740,7 @@ imc mods unpin [<mod> ...] [--json]                   # remove protection; no na
 ## unpack
 
 ```powershell
-imc unpack <mod> [--out <dir>] [--unpacker repak|unrealpak] [--json] [-f <f> ...]
+imc unpack <mod> [--out <dir>] [--unpacker repak|unrealpak] [-f <f> ...] [--json]
 ```
 
 Raw extraction for **inspecting the original content**: one file (`<mod>` name, path or URL), written
@@ -1216,7 +1751,9 @@ protection). Always writes a folder; a `.pak` target is a usage error. A
 payload tree first (7z containers need 7-Zip and error naming `imc setup 7zip` when missing).
 
 - **Default target**: `extracted_dir` named after the bare mod.
-- **JSON**: `{ok, outDir, target}` (failure: same keys plus `error`).
+- **JSON**: single-document summary `{ok, error, summary:{outDir, target}}` (no top-level `outDir`/
+  `target`). Failure triplets: `UNPACK_REQUIRES_MOD`, `UNPACK_URL_FETCH_FAILED`,
+  `UNPACK_AMBIGUOUS_OPERAND`, `UNPACK_NOT_FOUND`, `UNPACK_FAILED`.
 
 ## convert
 
@@ -1246,8 +1783,19 @@ patch` always writes that folder; `--format exmod` always writes EXMOD. Assets a
   (report, spec, patch, `mod.info`) always win. Two sources that would fill the same payload path
   with different bytes are a hard refusal (exit 1, nothing written); identical bytes are copied
   once. The report marks each carried target `copied: true`.
-- **JSON**: one report document (`serializeConvertReportJson`), including `engine` (the cached
-  engine/pak fingerprint) so the gate verdict is visible even when no asset target needed the backend.
+- **JSON**: streamed `targets` document (`{ok, error, name, kind, status, ops, reason, forced,
+  suppressions, copied?, channel?}` per target; failure triplets `CONVERT_TARGET_INCOMPLETE` /
+  `CONVERT_TARGET_SKIPPED` / `CONVERT_TARGET_REFUSED` / `CONVERT_TARGET_FAILED`), closing `ok`/
+  `error:null` and nested summary `{base, mod, format, diff, engine?, total, converted, unchanged,
+  incomplete, skipped, refused}`. The `convert-report.json` file keeps the report document shape
+  (`serializeConvertReportJson`), including `engine` (the cached engine/pak fingerprint) so the gate
+  verdict is visible even when no asset target needed the backend. Early usage/abort exits emit the
+  single-document `{ok:false, error:["abort", KEY, msg], summary:{}}` (`CONVERT_USAGE`,
+  `CONVERT_ABORTED`).
+- **`--verify --json`**: streamed `targets` document (`{ok, error, name, kind, detail, channel?}`
+  per target; mismatch key `CONVERT_VERIFY_MISMATCH`), closing `ok`/`error:null` and nested summary
+  `{base, mod, diff, outDir, verified, failed, total}`. Early exits use `CONVERT_VERIFY_USAGE` /
+  `CONVERT_VERIFY_NOTHING`.
 - **Base selection**: `--depot <num|dir>` wins over everything (trusted as given); else `--week <n>`
   (the cached `depot_w<n>[-k]` entry first, then a `<buildid>` cache of that week); else the installed
   build (auto-prepared). With no flag the installed build is the base. Only a **proven** base - an
