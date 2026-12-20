@@ -114,7 +114,7 @@ It creates merged mods compatible to [Jimk72/Icarus-Mod-Manager](https://github.
 - 🗹 internal OpenCode installation (`imc setup opencode now`)
 </details>
 
-▼ **> 0.2.199** *WiP*
+▼ 0.2.231
 <br>Highlight: **UE4SS, NexusMods auth, --json output**
 - 🗹 **UE4SS** (for UE4 + UE5) support and UE4SS mods support
 - 🗹 mod search with image output
@@ -130,7 +130,11 @@ It creates merged mods compatible to [Jimk72/Icarus-Mod-Manager](https://github.
 - 🗹 **extensively** reworked `--json` surface: mostly same json shapes, and errors should not exit abruptly but finish the json output
 - 🗹 documented commands `--json` example output in [JSONOUTPUT.README.md](JSONOUTPUT.README.md)
 - 🗹 optinal detailed deployment readme containing all mods readmes
+
+▼ **> 0.2.231** *WiP*
+<br>Highlight: **UE4SS, NexusMods auth, --json output**
 - ☐ UE4SS containing mods - packing and deploying (compatibility to Starlink at least)
+- ☐ Cleanup / duplicate code removal
 
 ▼ **future options**
 - ☐ a TUI
@@ -299,7 +303,7 @@ imc mods "teleport" --json
 (_) ___ __ _ _ __ _   _ ___       _ __ ___   ___   __| |       ___| (_)
 | |/ __/ _` | '__| | | / __|_____| '_ ` _ \ / _ \ / _` |_____ / __| | |
 | | (_| (_| | |  | |_| \__ \_____| | | | | | (_) | (_| |_____| (__| | |
-|_|\___\__,_|_|   \__,_|___/     |_| |_| |_|\___/ \__,_|      \___|_|_| v0.2.199
+|_|\___\__,_|_|   \__,_|___/     |_| |_| |_|\___/ \__,_|      \___|_|_| v0.2.231
 
 Complete CLI replicating IcarusModManager PAK repack: reads .EXMOD, Laanp Script and CrystalFerrai Patch, applies JSON changes to data/, builds a mod's /Icarus/Content/Data/, creates a .pak from a single mod or a mod pack with multiple mods
 
@@ -307,112 +311,121 @@ Author: Nabil Redmann (BananaAcid) - https://github.com/BananaAcid/icarus-mod-cl
 
 
 Usage:
-  imc <mod> ... [--out <dir|pak>] [--deploy] [--json] [-f <f> ...]                        repack mod(s) into a <mod>_P.pak (single) or IMC_Merged_Mod_P.pak (merged; --out <file>.pak)
-                [--modlist <file>]                                                        ... or add mod inputs from a file/stdin (repeatable, combines with <mod>)
-                [--week [<n>]] [--data <dir>]                                             ... optionally set the week or use a cached data set instead of the latest (game)
-                [--force] [--force-uassets] [--force-reorder] [--merge-uassets]           ... optionally force/merge overlapping cooked assets, or reorder for EXMOD dependencies (only for merged)
-                [--recoverable [false|minimal|exmod|patch|mixed]] [--recover-data-only]   ... optionally choose the merged-pack output mode (auto/none/minimal/exmod/patch/mixed) or replay only its EXMOD rows
-                [--edit [<id>] [--editid <setid>]]                                        ... optionally edit mod(s) before repack
+  imc <mod> ... [--out <dir|pak>] [--deploy] [-f <f> ...] [--id <id>]                            repack mod(s) into a <mod>_P.pak (single) or IMC_Merged_Mod_P.pak (merged; --out <file>.pak)
+                [--modlist <file>]                                                               ... or add mod inputs from a file/stdin (repeatable, combines with <mod>)
+                [--week [<n>]] [--data <dir>]                                                    ... optionally set the week or use a cached data set instead of the latest (game)
+                [--force] [--force-uassets] [--force-reorder] [--merge-uassets]                  ... optionally force/merge overlapping cooked assets, or reorder for EXMOD dependencies (only for merged)
+                [--recoverable [false|minimal|exmod|patch|mixed]] [--recover-data-only]          ... optionally choose the merged-pack output mode (auto/none/minimal/exmod/patch/mixed) or replay only its EXMOD rows
+                [--edit [<id>] [--editid <setid>]] [--nexusmods-allow-open] [--json]                  ... optionally edit mod(s) before repack; -n allows a visible browser for a free-account NexusMods download
 
-  imc setup 7zip                                                                          download 7-Zip (ZIP extraction fallback; tar/unzip/bsdtar are used when present)
-  imc setup repak [--check] [--force] [--json]                                            download repak (default pak tool); --check reports the installed version vs the pin, --force re-downloads
-  imc setup unrealpak                                                                     download UnrealPak (fallback; primary when config -> pak_tool="unrealpak")
-  imc setup uassetapi [--json]                                                            show the cooked-asset backend this build has (UE5 assets require a --ue5 build)
-  imc setup data [--week <n>] [--depot <num|dir>] [--force] [--json]                      prepare the game data cache (a current full dump is reused, otherwise the full dump is extracted; --week/--depot unpack a stored depot's)
-  imc setup specs                                                                         write the EXMOD file specification to the temp dir (referenced by the --edit prompt)
-  imc setup registry.json                                                                 write a demo local registry file (registry.json) next to the config (read by the Local Registry File source)
-  imc setup repos                                                                         update repo sources
-  imc setup mods                                                                          reset the modinfo cache and refetch all modinfo files from all repos
-  imc setup migrate                                                                       copy icarus mod manager's Extracted_Mods/TempDownload into local dirs and add missing .modinfo.json
-  imc setup mergeoptions                                                                  build IMM merge options as ordinary EXMOD mods (single-file repo document + local-registry registration)
-  imc setup imc-handler [--unregister] [--dry-run]                                        register the imc:// protocol handler for the current user (--unregister removes it; --dry-run prints the plan)
-  imc setup opencode [now] [--force] [--latest]                                           print OpenCode info/instructions; "now" installs an internal copy (--force re-downloads; --latest gets the latest release)
-  imc setup duckcli                                                                       print Cyberduck CLI (duck) install/setup instructions (never installs; optional deploy upload helper)
-  imc setup all [--force] [--json]                                                        run all setup steps in dependency order (--json: per-step document)
-                                                                                          not triggered by setup all: the unselected pak tool (unrealpak, or repak when pak_tool="unrealpak")
+  imc setup 7zip [--json]                                                                        download 7-Zip (ZIP extraction fallback; tar/unzip/bsdtar are used when present)
+  imc setup repak [--check] [--force] [--json]                                                   download repak (default pak tool); --check reports the installed version vs the pin, --force re-downloads
+  imc setup unrealpak [--json]                                                                   download UnrealPak (fallback; primary when config -> pak_tool="unrealpak")
+  imc setup uassetapi [--json]                                                                   show the cooked-asset backend this build has (UE5 assets require a --ue5 build)
+  imc setup data [--week [<n>]] [--depot <num|dir>] [--force] [--json]                           prepare the game data cache (a current full dump is reused, otherwise the full dump is extracted; --week/--depot unpack a stored depot's)
+  imc setup specs [--json]                                                                       write the EXMOD file specification to the temp dir (referenced by the --edit prompt)
+  imc setup registry.json [--json]                                                               write a demo local registry file (registry.json) next to the config (read by the Local Registry File source)
+  imc setup repos [--json]                                                                       update repo sources
+  imc setup mods [--json]                                                                        reset the modinfo cache and refetch all modinfo files from all repos
+  imc setup migrate [--json]                                                                     copy icarus mod manager's Extracted_Mods/TempDownload into local dirs and add missing .modinfo.json
+  imc setup mergeoptions [--data <dir>] [--json]                                                 build IMM merge options as ordinary EXMOD mods (single-file repo document + local-registry registration)
+  imc setup ue4ss [now] [--force] [--uninstall] [--json]                                         status + install help (writes nothing); "now" installs/repairs the UE4SS 4.0.0 core, --force replaces unmanaged/partial, --uninstall removes
+  imc setup imc-handler [--unregister] [--dry-run] [--json]                                      register the imc:// protocol handler for the current user (--unregister removes it; --dry-run prints the plan)
+  imc setup nxm-handler ["<token>"] [--unregister] [--dry-run] [--json]                          register the nxm:// protocol handler (NexusMods "Mod manager download" links
+  imc setup opencode [now] [--force] [--latest] [--json]                                         print OpenCode info/instructions; "now" installs an internal copy (--force re-downloads; --latest gets the latest release)
+  imc setup duckcli [--json]                                                                     print Cyberduck CLI (duck) install/setup instructions (never installs; optional deploy upload helper)
+  imc setup wiki [--force] [--json]                                                              download the repo wiki into <app_temp_dir>/wiki for local help docs (--force refreshes; info-only inside setup all)
+  imc setup all [--force] [--json]                                                               run all setup steps in dependency order
+                                                                                                 not triggered by setup all: the unselected pak tool (unrealpak, or repak when pak_tool="unrealpak")
 
-  imc help ["<question>"] [--no-wait] [--json] [--editid <setid>] [--prompts]             (alias: imc ai) AI help session: To answer questions to help with IMC commands, or mods, or diagnose Icarus.log and more;
-                                                                                          shows prompt and pause (e for AI interface); --json implies --no-wait; --prompts for prompt catalog
-  imc start [mcp|mcp-stdio] [--host <ip>] [--port <n>]                                    start MCP services (bare = all defaults: mcp; mcp = Streamable HTTP on /mcp; mcp-stdio = stdio transport); --host/--port to override
-  imc config [--json] [--descriptions] [--initial]                                        print the current config: keys, values and descriptions; --descriptions key->description, --initial bundled package.json
-  imc week [--json]                                                                       print only the computed current content update week number (--json: {"week": "260"})
-  imc repos [--json] [--simple]                                                           lists repos: url | repoType | registry (--json: url, type, typetitle, registries, total; -s: just the urls)
-  imc data [--json] [--fresh]                                                             list cached game data builds and their weeks
-  imc status [--json]                                                                     offline "needs repack / needs deploy" verdict + cached engine/pak fingerprint (UE4/UE5, pak version, IoStore)
-  imc update [<latest|version>] [--pre-release] [--json]                                  self-update: list published releases; install the latest (stable) or a selected version
-  imc game updates [--json] [--fresh]                                                     detailed client/server update status (installed vs available build, week, action)
-  imc unpack <mod> [--out <dir>] [--unpacker repak|unrealpak] [--json] [-f <f> ...]       raw unpack with repak for INSPECTING the original content (default: E:\TEMP_icarus_mods\extracted_optimized; a raw file path is accepted too);
-                                                                                          to extract a mod into the form imc packs/repacks from, use "imc mods extract"
+  imc help ["<question>"] [--no-wait] [--editid <setid>] [--prompts] [--json]                    (alias: imc ai) AI help session: To answer questions to help with IMC commands, or mods, or diagnose Icarus.log and more;
+                                                                                                 shows prompt and pause (e for AI interface); --json implies --no-wait; --prompts for prompt catalog
+  imc start [mcp|mcp-stdio] [--host <ip>] [--port <n>]                                           start MCP services (bare = all defaults: mcp; mcp = Streamable HTTP on /mcp; mcp-stdio = stdio transport); --host/--port to override
+  imc config [--descriptions] [--initial] [--json]                                               print the current config: keys, values and descriptions; --descriptions key->description, --initial bundled package.json
+  imc week [--json]                                                                              print only the computed current content update week number (--json: {"week": "260"})
+  imc repos [--fresh] [-s|--simple] [--json]                                                     lists repos: url | repoType | registry (--json: url, type, typetitle, registries, total; -s: just the urls)
+  imc data [--fresh] [--json]                                                                    list cached game data builds and their weeks
+  imc status [--json]                                                                            offline "needs repack / needs deploy" verdict + cached engine/pak fingerprint (UE4/UE5, pak version, IoStore)
+  imc update [latest|<version>] [--pre-release] [--json]                                         self-update: list published releases; install the latest (stable) or a selected version
+  imc game updates [--fresh] [--json]                                                            detailed client/server update status (installed vs available build, week, action)
+  imc unpack <mod> [--out <dir>] [--unpacker repak|unrealpak] [-f <f> ...] [--json]              raw unpack with repak for INSPECTING the original content (default: E:\TEMP_icarus_mods\extracted_optimized; a raw file path is accepted too);
+                                                                                                 to extract a mod into the form imc packs/repacks from, use "imc mods extract"
 
-  imc mods [-d] [-r] [--json] [--fresh] [-f <f> ...] [-s] [--files]                       lists all mods
-  imc mods "<search term>" [-d] [-r] [--json] [--fresh] [-f <f> ...] [-s] [--files]       fuzzy search for mod or id or regular expressions; optionally with search field prefix
-  imc mods download [-d] [-r] [--json] [-f <f> ...] [-s]                                  lists the downloaded mods (no names = local listing; -f narrows the list)
-  imc mods download <mod> ... [--out <dir>] [--json] [-f <f> ...]                         downloads mod(s) by name (--json streams one record per name + a summary)
-  imc mods extract [-d] [-r] [--json] [-f <f> ...] [-s] [--out <dir>]                     lists the extracted mods and marks the locally patched ones (no names; -f narrows the list)
-  imc mods extract <mod> ... [--out <dir>] [--unpacker <tool>] [--json] [-f <f> ...]      extract downloaded mod(s) into the extracted dir (--json streams one record per name + a summary)
-  imc mods meta ["*"|"all"|<mod> ...] [--force] [--fresh] [--json] [-f <f> ...]           write missing .modinfo.json/.readme.md sidecars from cached repo modinfos
-  imc mods update [--json] [--fresh] [--names] [--simple] [-f <f> ...]                    compare installed mods vs online repos
-  imc mods update ["*"|"all"|<mod> ...] [--json] [--fresh] [--names] [-f <f> ...]         compare installed mods vs online repos; "all"/"*" also re-downloads updates
-  imc mods update <mod> ... [--json] [-f <f> ...]                                         show old version, re-download, show new version (--json streams one record per name + a summary)
-  imc mods pin [--json]                                                                   list pinned mods
-  imc mods pin <mod> ... [--permanent|-p] [--json]                                        pin mod(s) so "mods update"/"mods update all" skip them; --permanent moves+version-renames the files into downloads\_pinned
-  imc mods unpin [<mod> ...] [--json]                                                     remove update protection for mod(s) (no names = list pins from the downloads-dir pin store)
+  imc mods [-d] [-r] [--fresh] [-f <f> ...] [-s] [--files] [--json]                              lists all mods
+  imc mods "<search term>" [-d] [-r] [--fresh] [-f <f> ...] [-s] [--files] [-i] [--json]         fuzzy search for mod or id or regular expressions; optionally with search field prefix
+  imc mods download [-d] [-r] [-f <f> ...] [-s] [--json]                                         lists the downloaded mods (no names = local listing; -f narrows the list)
+  imc mods download <mod> ... [--out <dir>] [-f <f> ...] [--nexusmods-allow-open] [--json]       downloads mod(s) by name (--json streams one JSON document; --nexusmods-allow-open = visible browser for free-account NexusMods)
+  imc mods extract [-d] [-r] [-f <f> ...] [-s] [--out <dir>] [--json]                            lists the extracted mods and marks the locally patched ones (no names; -f narrows the list)
+  imc mods extract <mod> ... [--out <dir>] [--unpacker <tool>] [-f <f> ...] [--force] [--json]   extract downloaded mod(s) into the extracted dir (UE4SS components -> ue4ss/<Name>/; --json streams one JSON document)
+  imc mods meta ["*"|all|<mod> ...] [--force] [--fresh] [-f <f> ...] [--json]                    write missing .modinfo.json/.readme.md sidecars from cached repo modinfos
+  imc mods update [--fresh] [--names] [-s|--simple] [-f <f> ...] [--json]                        compare installed mods vs online repos
+  imc mods update ["*"|all|<mod> ...] [--fresh] [-f <f> ...] [--nexusmods-allow-open] [--json]   "all"/"*": re-download available updates; --nexusmods-allow-open allowing a visible browser for free-account NexusMods downloads
+  imc mods pin [--json]                                                                          list pinned mods
+  imc mods pin <mod> ... [--permanent|-p] [--json]                                               pin mod(s) so "mods update"/"mods update all" skip them; --permanent moves+version-renames the files into downloads\_pinned
+  imc mods unpin [<mod> ...] [--json]                                                            remove update protection for mod(s) (no names = list pins from the downloads-dir pin store)
 
-  imc convert <mod> [--week [<n>]] [--depot <num|dir>] [--manifest <id>]                  convert a whole-file mod into an EXMOD-compatible mod (default) or a CrystalFerrai .patch folder
-                    [--steam-user <name>] [--fresh]                                       ... optionally resolve the game base first
-                    [--format patch|exmod|auto] [--out <dir>] [--verify <dir>]            ... optionally choose the output or re-check
-                    [--edit [<id>] [--editid <setid>]] [--force] [--json]                 ... optionally pause, continue through clashes, or emit JSON
-  imc deploy [<mod> ...] [--target [<target>] ...] [--compress [7z|zip] [--withpath]]     upload/copy already-built .pak mods (no repack; bare = the last repacked pak); --compress defaults to 7z if available
-             [--name <base>] [--readme [<template>]] [--secure]                           ... --name: uploaded pak/archive base (placeholders <week> <version> <name> <basename>); --readme: also upload the readme
-  imc pack <mod> ... --type <none|minimal|exmod|mixed|patch>                              build a distributable container instead of a .pak (same merge; no deploy):
-                     [--container <exmodz|zip|patchzip|modpackz|patch7z|modpack7z|7z>]    ... --type decides the content/layout, --container only the envelope (default exmodz/patchzip/modpackz);
-                     [--name <base>] [--with-data] [--out <dir|file>] [--json]            ... --name renames the container AND the inner payload/spec identity; --with-data also ships the merged table dumps;
-                     [--week [<n>]] [--force] [--force-uassets] [--force-reorder]         ... 7z envelopes need 7-Zip (imc setup 7zip); --out ending in \ or / is a dir, otherwise a file
+  imc convert <mod> [--week [<n>]] [--depot <num|dir>] [--manifest <id>]                         convert a whole-file mod into an EXMOD-compatible mod (default) or a CrystalFerrai .patch folder
+                    [--steam-user <name>] [--fresh] [--format patch|exmod|auto]                  ... optionally resolve the game base first; --format chooses patch, exmod or auto
+                    [--diff auto|forward|2way] [--out <dir>] [--id <id>]                         ... optionally pick the diff policy, output folder or owner-qualified id
+                    [--verify <dir>] [--edit [<id>] [--editid <setid>]] [--force] [--json]       ... optionally re-check an output, pause to edit, continue through clashes, or emit JSON
+  imc deploy [<mod> ...] [--target [<target>] ...] [--compress [7z|zip]] [--withpath]            upload/copy already-built .pak mods + UE4SS component folders (no repack; bare = the last repacked pak); --compress defaults to 7z
+             [--name <base>] [--readme [<template>]] [--readme-detailed] [--secure] [--json]     ... --name: uploaded pak/archive base (placeholders <week> <version> <name> <basename>); --readme: also upload the readme
+  imc pack <mod> ... --type none|minimal|exmod|mixed|patch|bundle                                build a distributable container instead of a .pak (same merge; no deploy; bundle = unmerged per-mod archives + root UE4SS):
+                     [--container exmodz|zip|patchzip|bundlezip|modpackz|patch7z|modpack7z|7z]   ... --type decides the content/layout, --container only the envelope (default exmodz/patchzip/modpackz; bundle -> bundlezip);
+                     [--name <base>] [--id <id>]                                                 ... --name renames the container AND the inner payload/spec identity; --id sets the owner-qualified EXMOD/mod.info id; 
+                     [--with-data] [--out <dir|file>]                                            ... --with-data ships the merged table dumps; --out ending in \ or / is a dir, otherwise a file
+                     [--week [<n>]] [--modlist <file>] [-f <f> ...]                              ... --week picks the base week, --modlist adds inputs from a file/stdin, -f selects files;
+                     [--force] [--force-uassets] [--force-reorder] [--merge-uassets]             ... optionally force/merge overlapping cooked assets, or reorder for EXMOD dependencies;
+                     [--edit [<id>] [--editid <setid>]] [--nexusmods-allow-open] [--json]            ... optionally edit mod(s) before pack; -n allows a visible browser for a free-account NexusMods download
 
 Options:
   -v, --version                print version
   -h, --help, -?               print this CLI help (the command reference; for the AI help session use "imc help")
   -d, --description            show mod descriptions
   -r, --readme                 show mod readme
-  -j, --json                   output JSON instead of plain text (stdout is machine-only; human progress/warnings go to stderr; multi-item commands stream NDJSON)
+  -j, --json                   output JSON instead of plain text (stdout is machine-only; human progress/warnings go to stderr; multi-item commands stream one JSON document)
       --no-progress            disable the interactive stderr activity line (also IMC_NO_PROGRESS=1)
       --descriptions           with imc config: print key -> description (JSON map / "key: description" lines)
       --initial                with imc config: show the bundled package.json defaults instead of the effective config
   -c, --config <file>          load a JSON config overlay - can be used with all commands (deep-merged over the effective config: package.json defaults + config.json store; first occurrence wins; never persisted)
       --deploy                 copy resulting .pak into the game mods dir (config icarus_content_mod_path)
       --target [<t>]           deploy only: target folder or URL (repeatable; bare = configured game mods dir; put <mod> operands before --target)
-      --compress [fmt]         deploy only: bundle each .pak + its readme as <pak>.7z or <pak>.zip (bare/default: 7z when installed, else zip)
-      --withpath               with --compress: store each .pak + readme under Icarus\Content\Paks\mods\ in the archive (extract at the game/server root)
+      --compress [fmt]         deploy only: bundle each .pak + UE4SS component folders + its readme as <pak>.7z or <pak>.zip (bare/default: 7z when installed, else zip)
+      --withpath               deploy: nest the payload under the game-root layout - with --compress inside the archive, without --compress under the target folder (paks + readme in Icarus\Content\Paks\mods\,
+                               ... UE4SS folders in Icarus\Binaries\Win64\ue4ss\Mods\); a local game target keeps paks flat and components in <Win64>\ue4ss\Mods
       --name <base>            deploy and pack: base name for the uploaded .pak / compressed archive / container (placeholders <week>, <version>, <name>, <basename>; default: pak stem without .pak and without a trailing _P)
-                               pack: also the inner identity - payload root, Extracted Mods/<name>.EXMOD, mod.info and recipe base
+                               ... pack: also the inner identity - payload root, Extracted Mods/<name>.EXMOD, mod.info and recipe base
       --id <id>                repack, pack, convert: owner-qualified .EXMOD/mod.info id. "owner/name" = both, "owner/" = owner only (name auto), "name" = name only;
-                               owner ladder: --id > IMC_MOD_ID_OWNER > config mod_id_owner > OS user > imc-convert. An id that already has an owner is kept
-      --type <t>               pack only (required): container type none|minimal|exmod|mixed|patch (false = none; an explicit type never falls back)
-      --container <c>          pack only: envelope exmodz|zip|patchzip|modpackz|patch7z|modpack7z|7z (default: exmod -> exmodz, patch -> patchzip, none|minimal|mixed -> modpackz);
-                               content/layout still comes from --type; 7z envelopes (.patch.7z/.MODPACK7z/.7z) need 7-Zip (imc setup 7zip) - never a silent zip fallback
+                               ... owner ladder: --id > IMC_MOD_ID_OWNER > config mod_id_owner > OS user > imc-convert. An id that already has an owner is kept
+      --type <t>               pack only (required): container type none|minimal|exmod|mixed|patch|bundle (false = none; an explicit type never falls back); bundle = numbered archive per mod + root UE4SS folders + .bundle.json
+      --container <c>          pack only: envelope exmodz|zip|patchzip|bundlezip|modpackz|patch7z|modpack7z|7z (default: exmod -> exmodz, patch -> patchzip, none|minimal|mixed -> modpackz, bundle -> bundlezip);
+                               ... bundlezip (.bundle.zip) requires --type bundle and --type bundle requires --container bundlezip;
+                               ... content/layout still comes from --type; 7z envelopes (.patch.7z/.MODPACK7z/.7z) need 7-Zip (imc setup 7zip) - never a silent zip fallback
       --with-data              pack only: also ship the merged data/<category>/*.json table dumps (default: only the type's delta channel - rows, patches or recipe - so nothing is applied twice)
       --readme [<tpl>]         deploy only: also upload the readme as <tpl> (bare = <basename>.md; placeholders <name>, <basename>, <ext>, <week>, <version>)
+      --readme-detailed        deploy only: generate a detailed readme - merge-order mod list, each mod's own readme under ## sections; replaces the paired readme source, same upload/--compress naming
       --secure                 deploy only: verify the ftp/ftps TLS certificate; the default trusts the server certificate (mod servers commonly use self-signed or expired certs)
       --week [<num>]           deploy into a w<num> subfolder (Friday release cycle; bare --week = the release-aware current content update week - no fetch, a cached steamcmd record that already has the new update counts);
-                               convert: use the cached game-data build for that content week; pack: the container's week (recipe/exmod identity)
+                               ... convert: use the cached game-data build for that content week; pack: the container's week (recipe/exmod identity)
       --data <folder>          use an alternative (unpacked DATA.pak) game data folder (e.g. different version)
   -o, --out <dir>              output target: repack = a directory, or a .pak file (used verbatim); pack = a directory (trailing \ or /; gets <name><container-ext>) or a file (kept verbatim,
-                               container ext appended only when it has none; an ext disagreeing with --container warns);
-                               unpack / mods download / mods extract = the output root directory; convert: the output folder (default <converted_dir>\<modname>)
+                               ... container ext appended only when it has none; an ext disagreeing with --container warns);
+                               ... unpack / mods download / mods extract = the output root directory; convert: the output folder (default <converted_dir>\<modname>)
       --modlist <file>         repack: read mod inputs from a file/stdin IN ADDITION to the positional mods (repeatable, expanded in command-line order; one mod per line, blank/# comment lines skipped;
-                               a .EXMOD file uses its Mods[] Rank order; "-" reads stdin, usable once per run)
+                               ... a .EXMOD file uses its Mods[] Rank order; "-" reads stdin, usable once per run)
       --unpacker <tool>        force the pak backend for .pak extraction in unpack / mods extract ("repak"|"unrealpak"; default: repak)
-      --force                  with setup data / all: force re-extract (overwrite) of game data; pack/merge: bypass merge safety errors (incl. payload conflicts and EXMOD dependency ordering);
-                               mods meta: overwrite existing .modinfo.json/.readme.md sidecars; mods extract <names>: overwrite a locally patched extracted mod; convert: continue through clashes (skip/incomplete), never guess
+      --force                  with setup data / all: force re-extract (overwrite) of game data; setup repak: re-download; setup wiki: refresh the local wiki; setup ue4ss: install/reinstall/repair the pinned core and
+                               ... replace unmanaged/partial files (also with --uninstall: remove unmanaged/partial); pack/merge: bypass merge safety errors (incl. payload conflicts and EXMOD dependency ordering);
+                               ... mods meta: overwrite existing .modinfo.json/.readme.md; mods extract <names>: overwrite a locally patched extracted mod; convert: continue through clashes (skip/incomplete)
       --force-uassets          pack/merge only: same as --force, but ONLY for cooked asset binaries (.uasset/.uexp/.ubulk/.umap/.upk) - the later mod's asset wins; also the escape hatch when --merge-uassets refuses
       --force-reorder          pack/merge only: reorder the inputs so every EXMOD .dependencies[] entry is merged before the mod that requires it (set config auto_reorder_dependencies=true to enable it as default)
       --merge-uassets          pack/merge only: merge overlapping cooked assets as Actor deltas (diff vs. the game base, stacked on the earlier asset; complete-or-refuse) instead of aborting (config merge_uassets=true is default)
       --recoverable [<mode>]   pack/merge only: merged-pack OUTPUT mode. Bare = auto (exmod when every mod is rows-only, else mixed). false/none = no recipe (IMM-identical, store-dependent); minimal (default) = recipe only;
-                               exmod = merged rows + per-mod EXMOD rows under _imc/; mixed = full self-contained per-mod folders; patch = explicit only: the merged pak plus a flat CrystalFerrai patch set.
-                               A repack adopts its input mode unless overridden (config force_recoverable is ignored then).
+                               ... exmod = merged rows + per-mod EXMOD rows under _imc/; mixed = full self-contained per-mod folders; patch = explicit only: the merged pak plus a flat CrystalFerrai patch set.
+                               ... A repack adopts its input mode unless overridden (config force_recoverable is ignored then).
       --recover-data-only      pack/merge only: rebuild an exmod pack from its shipped EXMOD rows only (never the store/folders); payload assets are not reconstructed; not valid with --recoverable patch
       --format <f>             convert only: output flavor: "auto" (default; EXMOD-compatible when every table is expressible - else "patch"; assets ride as payload either way), "patch" (CrystalFerrai .patch folder) or "exmod"
-      --diff <mode>            convert only: diff policy. "auto" (default) = two-way only for a proven base (--depot/--manifest or a base week matching the mod), forward otherwise;
+      --diff <mode>            ... convert only: diff policy. "auto" (default) = two-way only for a proven base (--depot/--manifest or a base week matching the mod), forward otherwise;
                                "forward" = author intent: never remove base-only rows/fields, emit leaf ops, and drop differing rows the shipped EXMOD does not name; "2way" = historical diff (removals, whole-field ops)
       --depot <num|dir>        convert and setup data: the already-present depot to use - a number from the depot listing, or a folder (its Icarus\Content\Data\data.pak, that data.pak itself, a depot_w<n> cache, or any table tree)
       --week <n>               convert and setup data: select cached game data for release week n (depot_w<n> first, then a <buildid> cache); a miss falls back to the installed build for convert. Mutually exclusive with --depot
@@ -420,29 +433,35 @@ Options:
       --steam-user <name>      convert only: steamcmd login name for --manifest (prompts for the password interactively; never stored)
       --verify <dir>           convert only: re-run the self-check on an existing converted folder (apply each *.patch / EXMOD row set to the base and compare with the mod); writes nothing; honors --format patch|exmod|auto
       --fresh                  with imc mods (list / search / update): ignore caches, refetch (list + per-repo modinfo/readme/merged repo list); with imc data / imc game updates: also refetch the steamcmd game-update check;
-                               with imc convert: prepare/refresh the game-data cache first
+                               ... with imc convert: prepare/refresh the game-data cache first
   -s, --simple                 bare imc mods update: print just the mods with updates available (warnings show too; "No updates available" when none);
-                               a mods listing (mods, mods "<search>", mods download / mods extract without names): hide the path/URL columns (file, modinfo, repo);
-                               imc repos / imc mods list: print only the repo URLs (one per line, never colored);
-                               rejected with a named update/download/extract, and --json (the JSON document always carries every field)
-      --names                  with imc mods update (bare or all/"*"): show the mod NAME in the compare header instead of the repo id (default: id; rejected with named-only updates)
+                               ... a mods listing (mods, mods "<search>", mods download / mods extract without names): hide the path/URL columns (file, modinfo, repo);
+                               ... imc repos / imc mods list: print only the repo URLs (one per line, never colored);
+                               ... rejected with a named update/download/extract, and --json (the JSON document always carries every field)
+      --names                  with bare imc mods update: show the mod NAME in the compare header instead of the repo id (default: id; rejected with all/"*" or named updates)
+  -n, --nexusmods-allow-open   with online mods download <mod> ..., mods update <mod> ...|all|*, or repack/pack with inputs: allow a visible Chrome/Edge/Firefox window for a free-account
+                               ... NexusMods download (user logs in + clicks Vortex / "Mod manager download"; needs nexusmods_apikey; Windows/Linux only); config nexusmods_browser=auto|chrome|edge|firefox;
+                               ... repack/pack download a missing mod automatically even without this flag (premium/API-key); that free-account download fails with an error naming this flag
   -f, --filter <f>             with imc mods / repack / unpack: AND-filter the results or operands (repeatable; see "Filters" below)
       --files                  with imc mods (list / search): also print every downloadable file of a mod (as ids) and list every container of a mod as "<mod-id>/<files-key>".
+  -i, --image                  with imc mods "<search term>" (text output only): print an inline Kitty or Sixel image under each matched row when the entry has an imageURL/image.
+                               ... Unsupported terminals are a silent no-op (same bytes/exit, zero fetches); refused with --json.
       --edit [<id>]            repack/convert: pause before the merge (repack) or after the output is written (convert); writes E:\TEMP_icarus_mods\app_temp\edits\prompt.<id> and waits for
-                               PRESS ANY KEY (e = edit in with AI: pick from OpenCode|OpenCode mini|Baio|Claude|Codex|Agy|Aider|Goose|Pi|Freehand|Gemini|Hermes|OpenClaw|Mini SWE Agent|Kimi; ESC/Ctrl+C cancels),
-                               files E:\TEMP_icarus_mods\app_temp\edits\continue.<id> / E:\TEMP_icarus_mods\app_temp\edits\cancel.<id>.
-                               <id> (12 hex) reuses an existing prompt.<id> and skips straight to the wait
+                               ... PRESS ANY KEY (e = edit in with AI: pick from OpenCode|OpenCode mini|Baio|Claude|Codex|Agy|Aider|Goose|Pi|Freehand|Gemini|Hermes|OpenClaw|Mini SWE Agent|Kimi; ESC/Ctrl+C cancels),
+                               ... files E:\TEMP_icarus_mods\app_temp\edits\continue.<id> / E:\TEMP_icarus_mods\app_temp\edits\cancel.<id>.
+                               ... <id> (12 hex) reuses an existing prompt.<id> and skips straight to the wait
       --editid <setid>         repack/convert: ENFORCE the edit session id (never regenerated; the value must be 12 hex or the run errors).
-                               A watcher tool can pre-create E:\TEMP_icarus_mods\app_temp\edits\continue.<setid> /
-                               E:\TEMP_icarus_mods\app_temp\edits\cancel.<setid> before the run; EXISTING signal files are not cleared - stale ones resolve the pause.
+                               ... A watcher tool can pre-create E:\TEMP_icarus_mods\app_temp\edits\continue.<setid> /
+                               ... E:\TEMP_icarus_mods\app_temp\edits\cancel.<setid> before the run; EXISTING signal files are not cleared - stale ones resolve the pause.
       --no-wait                help/ai only: write the session files and exit (no pause, no AI launch)
       --prompts                help/ai only: print the prompt catalog (key, purpose, placeholders, text) and its override files; no session or pause
       --host <ip>              start mcp only: per-run override of mcp_http_host
       --port <n>               start mcp only: per-run override of mcp_http_port (0 = OS picks)
       --check                  setup repak only: report the installed version against the pin (read-only; exit 0 match, 3 missing/mismatch)
       --latest                 setup opencode now only: ignore the pinned release and download the latest stable OpenCode release from GitHub
-      --unregister             setup imc-handler only: remove the per-user imc:// registration
-      --dry-run                setup imc-handler only: print the plan (register or --unregister) and change nothing
+      --unregister             setup imc-handler/nxm-handler only: remove the per-user scheme registration (nxm-handler also clears nexusmods_apikey and restores any saved previous handler)
+      --dry-run                setup imc-handler/nxm-handler only: print the plan (register or --unregister) and change nothing
+      --uninstall              setup ue4ss only: remove the IMC-managed UE4SS core (backup first, dwmapi.dll removed first, user mods/settings kept; unmanaged/partial needs --force --uninstall)
       --permanent, -p          mods pin only: make the pin permanent (move the archive + sidecars into _pinned/)
       --pre-release            imc update only: allow a pre-release asset (alias --prerelease; latest otherwise stays stable)
 
@@ -455,11 +474,15 @@ Repack mod(s) - information:
   auto-discovered by name (name resolution only scans the config downloads dir) - extract/pack them via their archive PATH instead.
   --modlist <file> ADDS mod inputs to the positional list (repeatable, expanded at its command-line position; a bare "-" operand means the same stdin list):
   plain text one mod per line, or a merged .EXMOD (Mods[] Rank order); "-" = stdin, usable once per run.
-  <mod> variations: bare name ("Teleporter" = extracted dir) | path to file.pak/.exmodz/.zip/.modpackz/.patch.zip/.patch.7z/.MODPACK7z/.7z | bare archive name found in downloads
+  <mod> variations: bare name ("Teleporter" = extracted dir) | path to file.pak/.exmodz/.bundle.zip/.zip/.modpackz/.patch.zip/.patch.7z/.MODPACK7z/.7z | bare archive name found in downloads
   ... bare name as last try also matches a downloaded *.modinfo.json (exact base or mods[0].name) ->
-  "<base>.EXMODZ"/"<base>.zip"/"<base>.MODPACKZ"/"<base>.patch.zip"/"<base>.patch.7z"/"<base>.MODPACK7z"/"<base>.7z"/"<base>.pak"
-  (ladder exmodz > zip > modpackz > patchzip > patch7z > modpack7z > 7z > exmod > pak > nexus)
+  "<base>.EXMODZ"/"<base>.bundle.zip"/"<base>.zip"/"<base>.MODPACKZ"/"<base>.patch.zip"/"<base>.patch.7z"/"<base>.MODPACK7z"/"<base>.7z"/"<base>.pak"
+  (ladder exmodz > bundlezip > zip > modpackz > patchzip > patch7z > modpack7z > 7z > exmod > pak > nexus)
   (e.g. "Donovan's More Points" -> MorePoints.EXMODZ)
+  Online fallback (repack / pack): a mod that is not available locally is downloaded, extracted and packed automatically from the online repos
+  (a true local miss only - never an ambiguous local match or a typed non-container path; pinned constituents never auto-download a different
+  version). nexus://<domain>/<id> and nxm:// link operands (with @file:/@type:) are accepted; a foreign-domain nxm link errors (never forwarded).
+  --nexusmods-allow-open/-n only allows the visible browser for free-account NexusMods downloads (premium/API-key works without it).
 
 Filters (imc mods / repack / unpack):
   -f, --filter <f>    repeatable; every filter is ANDed with the others AND with the "<search term>" (a filter needs no term).
@@ -472,7 +495,7 @@ Filters (imc mods / repack / unpack):
                       another search term over name + description (fuzzy) - so -f works without a positional term.
                       An empty value (or "<field>:" with nothing after it) is a no-op.
     file:<f>          (alias `files:`) matches the WHOLE file URL.
-    filetype:<k>      matches the files{} KEY (exmodz/zip/patchzip/modpackz/patch7z/modpack7z/7z/exmod/pak/nexus).
+    filetype:<k>      matches the files{} KEY (exmodz/bundlezip/zip/patchzip/modpackz/patch7z/modpack7z/7z/exmod/pak/nexus).
     modinfo:<u>       the resolved modinfo URL (repo search knows it; an entry may carry its own).
     repo:<u>          the repo URL that served the entry (`repo:*github*`).
     registry:<r>      the repo LIST SOURCE that delivered the repo, by id OR title: "registry:lrf" / "registry:Local Registry File".
@@ -488,6 +511,9 @@ Filters (imc mods / repack / unpack):
                       Download-only pins (mods download/update, ignored by matching): "@release:<tag>" = that GitHub release,
                       "@asset:<id>" = that GitHub release asset id. Operand/term order: URL -> field-prefixed regex
                       ("name:/re/") -> path -> id -> fuzzy; a bare "/re/" on an operand is a PATH, never a regex.
+                      NexusMods download selectors (mods download/update): "@file:<fid>" = exact Nexus file id; "@file:<glob>" = first
+                      CURRENT file name matching the case-insensitive glob; "@type:<value>" = unique match on entry type / files key /
+                      Nexus file extension / local archive extension (no match or 2+ matches = error); no spaces in values.
 
 Config file:
   Store in use: E:\TEMP_icarus_mods\app\config.json
@@ -499,21 +525,27 @@ Config file:
 
 JSON:
   --json is available on every command. stdout carries machine output only; progress, warnings and errors go to stderr.
-  Multi-item commands (mods download/extract/update <names>) stream NDJSON: one complete object per finished item,
-  then a final summary document. Search/list stay a single streamed JSON array. Pack/merge, convert, setup and
-  the bare listings emit one final document. A failed --json run still leaves a parseable {ok:false,error} on stdout.
-  A TTY shows a throttled activity line on stderr (--no-progress / IMC_NO_PROGRESS=1 disables it; never affects JSON).
+  Multi-item commands stream ONE valid JSON document: {"<list>": [ then one compact row per finished item (a ","
+  line between rows), "]," + optional extras + ok/error, then "summary": with the compact summary object alone on its line.
+  Rows are objects starting with ok/error/name (pack/repack rows add dir/originInput/sourcePakPath?); error is null or
+  [kind, msgKey, msg]. setup step rows also carry details[] (the human lines logged while that step ran).
+  Every list summary carries total; summary error is null unless the command aborts (["abort", key, msg]).
+  Single-document summary commands (repos, mods meta, mods pin/unpin, unpack) emit one {..., summary:{...}} document;
+  config, week, status, data, game updates, update and help keep their own shapes.
+  A failed --json run still leaves a parseable document on stdout (an active stream is closed with an abort error).
+  An interactive TTY (stdin/stdout/stderr all terminals) shows a throttled activity line on stderr (--no-progress / IMC_NO_PROGRESS=1 disables it; never in --json or pipes).
   The AI help session (imc help / imc ai) supports --json: it implies --no-wait and emits one session document (no editing, no AI launch).
   The session document carries the optional question and the resolved Icarus.log paths (client and/or dedicated server) for crash/mod diagnosis.
   `imc help --prompts [--json]` prints the prompt catalog (key, purpose, placeholders, text) and the override files it loaded.
-  See COMMANDS.README.md for every command, flag and JSON shape.
+  See JSONOUTPUT.README.md and COMMANDS.README.md for every command, flag and JSON shape.
 
 Environment:
   NO_COLOR=1                 disable ANSI colors everywhere (help, mod listings, the mods update table); wins over FORCE_COLOR
   FORCE_COLOR=<v>            force ANSI colors even when stdout is piped (any value except 0/false; NO_COLOR still wins)
   TERM=dumb                  treat the terminal as non-interactive (plain help, uncolored listings)
   IMC_NO_PROGRESS=1          disable the interactive stderr activity line (same as --no-progress)
-  IMC_AIAGENT_CMD=<json>     prepend one AI agent to config.ai_agents for this run: {"name":"","detect":"","cmd":[""]} (valid JSON object; invalid warns + ignored)
+  IMC_HARNESS_CMD=<json>     prepend one AI harness to config.harnesses for this run: {"name":"","detect":"","cmd":[""]} (valid JSON object; invalid warns + ignored)
+  IMC_IMAGE_PROTOCOL=<p>     force the inline --image/-i protocol: kitty | sixel | off (bypasses TTY/multiplexer detection; off disables images)
 
 Adding your own mods repo (public repo list):
   Comment at https://gist.github.com/BananaAcid/5dc703c5cf73a41291bdcee400a8ca38
@@ -525,5 +557,5 @@ Adding your own mods repo (public repo list):
   *_dir key (downloads, extracted, converted, packed, ...); <env:NAME> = an environment variable.
 
 Content Update:
-  Current content update week: w262 (w1 = Fri 2021-12-10)
+  Current content update week: w263 (w1 = Fri 2021-12-10)
 ```
