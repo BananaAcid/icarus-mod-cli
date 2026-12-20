@@ -1,9 +1,9 @@
 ---
 type: entity
 area: overview
-updated: 2026-12-17
+updated: 2026-12-19
 sources: [app-agents-md-2026-12-02, app-codemap-2026-12-02, app-changelog-2026-12-02]
-as-of: 0.2.201
+as-of: 0.2.227
 ---
 
 # imc — Icarus mod-manager CLI
@@ -45,7 +45,7 @@ Do not trust `node --check` on `.ts` — it reported success on files Bun refuse
 | `imc deploy [<mod> ...] [--target [<target>] ...]` | upload/copy already-built `.pak`s without repacking (see [deploy](imc-deploy.md)) |
 | `imc mods list\|search\|download\|extract\|update\|meta` | registry browsing and the local mod store |
 | `imc convert <mod>` | derive CrystalFerrai `.patch` / `.EXMOD` from a mod's whole table dumps or cooked assets |
-| `imc setup <step>` | environment setup (imc-handler, 7zip, repak, data, specs, registry, repos, mods, migrate, mergeoptions, ue4ss); `setup opencode` reports the external + local internal installs/versions, marks the one in use, and prints the short `Then set it up:` steps when found or full instructions/install hints when missing; `setup duckcli` prints instructions only (`setup opencode now [--latest]` installs the pinned/latest internal OpenCode copy); `setup wiki [--force]` downloads the repo `wiki/` into `<app_temp_dir>/wiki` (info-only at the end of `setup all`); `setup imc-handler` registers `imc://` (see [url handler](imc-url-handler.md)); `setup ue4ss [now] [--force] [--uninstall]` status/`now` install-repair/bare `--force` install/uninstall of the pinned UE4SS 4.0.0 core in the v4 layout (see [UE4SS support](imc-ue4ss-support.md)) |
+| `imc setup <step>` | environment setup (imc-handler, 7zip, repak, data, specs, registry, repos, mods, migrate, mergeoptions, ue4ss); `setup opencode` reports the external + local internal installs/versions, marks the one in use, and prints the short `Then set it up:` steps when found or full instructions/install hints when missing; `setup duckcli` prints instructions only (`setup opencode now [--latest]` installs the pinned/latest internal OpenCode copy); `setup wiki [--force]` downloads the repo `wiki/` into `<app_temp_dir>/wiki` (info-only at the end of `setup all`); `setup imc-handler` registers `imc://` (see [url handler](imc-url-handler.md)); `setup nxm-handler` is the opt-in `nxm://` handler (never run by `setup all`, which only reports what it is good for and how to install it; see the same page); `setup ue4ss [now] [--force] [--uninstall]` status/`now` install-repair/bare `--force` install/uninstall of the pinned UE4SS 4.0.0 core in the v4 layout (see [UE4SS support](imc-ue4ss-support.md)) |
 | `imc help` \| `imc ai` | **AI help session** (not the CLI help): path-aware prompt + pause, `e` launches a configured AI |
 | `imc --help` / `-h` / `-?` | the **CLI help** — the one-screen command reference |
 | `imc unpack <pak>` | unpack a pak |
@@ -84,9 +84,18 @@ The pack/merge log (`imc pack` / bare repack) uses that same gate: tagged `[Mod 
 details, plain layout unchanged when ANSI is stripped; format rules and test gate live on
 [testing](imc-testing.md#structured-packmerge-log-02190).
 
-Every command accepts `--json`; multi-item commands stream NDJSON and a TTY activity line goes to
-stderr (`--no-progress` disables it). Repo mod downloads and the `setup` installers (`opencode now`,
-`7zip`, `repak`, `unrealpak`) show live byte counts on that same line. The full flag/value/default
+Every command accepts `--json`; stdout is one valid JSON document (see
+[json layout](imc-json-layout.md)). Multi-item commands (`mods download/extract/update <names>`,
+bare `mods update`/`update all`, `deploy`, `convert`/`--verify`, pack/repack, `setup <target>`,
+listings/search) stream the domain list rows with `,` lines between them, then closing
+`ok`/`error` and a nested compact `summary` object on its own line; summary-only info commands
+(`repos`, `mods meta`, `mods pin`/`unpin`) nest totals under `summary`. An interactive-TTY
+progress display goes to stderr (`--no-progress` disables it; only when stdin, stdout and stderr
+are all non-dumb terminals and `--json` is off). Repo mod downloads, the `setup` installers (`opencode now`,
+`7zip`, `repak`, `unrealpak`, `ue4ss now`/`--force`), `imc update` and `setup wiki` show a two-row
+pip/uv-style block - `Downloading <what> (<total> MB)` over a colored bar with
+`written/total MB`, `speed MB/s` and `elapsed h:mm:ss` - erased before real output; format/gating
+rules live on [testing](imc-testing.md#output-stream-convention). The full flag/value/default
 reference is `app/COMMANDS.README.md`.
 
 Dispatch is a **first-match-wins** table (`MAIN_COMMANDS`) whose order *is* the grammar; anything

@@ -1,9 +1,9 @@
 ---
 type: entity
 area: help
-updated: 2026-12-17
+updated: 2026-12-19
 sources: [app-agents-md-2026-12-02, app-changelog-2026-12-02]
-as-of: 0.2.201
+as-of: 0.2.219
 ---
 
 # `imc help` / `imc ai` — AI help session
@@ -107,8 +107,9 @@ the full `OpenCode (free AI harness):` instruction block is hidden and only the 
 provider with `/connect`; 3. use it with IMC via `imc help` and `e`. When none exists the full
 instructions appear, including the exact line `to install now locally, use imc setup opencode now`,
 the `managed` pinned install and `latest` hints, the npm/bun install commands, the docs URL and
-free-model guidance. It always exits `0`, never edits config, never writes files (except the usual
-setup `--json` document on stdout; human text goes to stderr). A direct call always prints the
+free-model guidance. It always exits `0`, never edits config, never writes files (except the setup
+`--json` streamed `steps` document on stdout: `{"steps":[` + `{"ok":true,"error":null,"name":"opencode"}`
+row + closing `ok`/`error` and a nested `summary` (target extras, `target`, `warnings`); human text goes to stderr). A direct call always prints the
 status block and then either the short setup steps (install found) or the full instructions (none).
 `setup all` runs it last: the short status (both installs when present, ` - in use.` on the one
 `imc` uses) when OpenCode, another harness or a local internal install is present, and the full
@@ -134,8 +135,8 @@ OpenCode config. An existing usable binary is reused and reconfigured/checked un
 stable release from GitHub (`/repos/anomalyco/opencode/releases/latest`, same OS/arch asset map);
 the existing binary is reused only when its `-v` version matches the latest tag (otherwise it is
 updated), lookup failure exits `3` without downloading, and `--force --latest` re-downloads the
-latest release. Failure exits `3`; `--json` emits the standard `{ok, target, steps, warnings}` setup
-document. `now` is valid only for `setup opencode`; `--latest` only with `setup opencode now`;
+latest release. Failure exits `3`; `--json` streams the setup `steps` document (step row then
+closing summary, `error` abort triplet on failure). `now` is valid only for `setup opencode`; `--latest` only with `setup opencode now`;
 other operands and `--force`/`--latest` without `now` are refused exit `1`.
 
 ## Documentation references
@@ -177,7 +178,7 @@ stripping the repo `wiki/` prefix so the local layout is `index.md` + `pages/*.m
   the install move failed, and never damages an existing wiki; exit `3` / `{ok:false}` on failure.
 - `setup all` ends with this step as **info-only**: it prints whether `<app_temp_dir>/wiki` exists
   and tells the user to run `imc setup wiki [--force]`; it never downloads or touches the network
-  and never fails the run.
+  and never fails the run (only the info-only `nxm-handler` report follows it).
 
 > [!warning] Publishing follow-up
 > The raw README URLs assume the files at the repo root on `main`; the wiki raw URL assumes `/wiki`

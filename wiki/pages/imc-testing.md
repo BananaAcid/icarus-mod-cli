@@ -1,9 +1,9 @@
 ---
 type: entity
 area: testing
-updated: 2026-12-18
-sources: [app-agents-md-2026-12-02, app-changelog-2026-12-02, 2026-12-18-todos-ue4ss]
-as-of: 0.2.207
+updated: 2026-12-19
+sources: [app-agents-md-2026-12-02, app-changelog-2026-12-02, 2026-12-18-todos-ue4ss, 2026-12-19-json-layout-spec, 2026-12-19-json-layout-spec-extension]
+as-of: 0.2.227
 ---
 
 # Testing and environment cheat sheet
@@ -108,18 +108,47 @@ batch codes.
   to stderr, so a non-empty stderr is not a failure signal.
 - **Every command accepts `--json`**, and `--json` is never silently ignored. stdout stays
   machine-only: progress, warnings and errors go to stderr.
-- **Streaming shapes**: named `mods download/extract/update <names>` emit **NDJSON** (one complete
-  object per finished item, then a final summary line). `mods` list/search keep their single
-  streamed array. `mods update all`, `mods meta`, `convert`/`--verify` stay one final document.
-- **Pack/merge `--json`** returns `{ok, pak, deployed, week, mods[], warnings[]}`; a failure still
-  leaves a parseable `{ok:false, … , error}` on stdout. `deployed` is `null` without `--deploy`.
+- **Streamed layout** ([json layout](imc-json-layout.md), 0.2.219): every multi-item command
+  (`mods download/extract/update <names>`, bare `mods update`, `mods update all`, `deploy`,
+  `convert`/`convert --verify`, `pack`/`repack`, every `setup <target>` incl. `setup all`, `mods`
+  list/search and local `mods download`/`mods extract` listings) prints **one valid JSON
+  document** on stdout: opening `{"mods": [` / `{"deployed": [` / `{"targets": [` / `{"steps": [`,
+  one compact row per finished item (`{ok, error, name, ...payload}` with the error triplet
+  `[kind, "SOME_MSG_KEY", "msg"]` for actions; compare records or informational rows for
+  listings; pack/repack object rows `{ok, error, name, dir, originInput, sourcePakPath?}`;
+  `setup` step rows carrying `details[]`, the human lines logged while the step ran), a line
+  containing only `,` between rows,
+  optional top-level extras (e.g. ISO `checkedAt`), then closing `"ok": <bool>, "error":
+  <null|triplet>, "summary":` followed by the compact summary object alone on its own line.
+  Every list summary carries `total` (the number of rows/targets/steps/operands).
+  Summary `error` is `["abort", key, msg]` only where the non-`--json` path aborts/exits on an
+  operation error and `null` otherwise, including `ok:false` from per-item failures. The summary
+  never repeats the item list or messages, and its standalone line is independently parseable
+  JSON.
+- **Single-document summary commands**: `repos` (compact), `mods meta` (list/write), `mods
+  pin`/`unpin` and `unpack` emit one pretty document with nested `summary` (`repos`/`mods meta`/
+  `mods pin` add no `ok`/`error`; `unpack` and convert early aborts keep `ok`/`error`).
+  `config`, `week`, `status`, `data`, `game updates` and `update` keep their own whole-document
+  shapes; `help --json` drops constant fields and `help --prompts --json` keeps
+  `{schemaVersion, sources, prompts}`.
+- **Setup summary extras**: `engine` only on `setup all`; rich target fields stay in the nested
+  summary (`repak --check` `check/installed/pinned/matches`; direct `ue4ss` status,
+  install/uninstall or failure `action`/`code`). Human progress/warnings stay on stderr and
+  warnings only reach `summary.warnings`.
+- **Pack/repack `--json`** streams `mods` (object rows `{ok, error, name, dir, originInput,
+  sourcePakPath?}` in merge order) with closing `ok`/`error` and
+  a nested summary (`{pak, deployed, week, engine, modpack?, total, warnings}` for repack;
+  container fields plus `total` for `pack`); a failure closes the open stream with
+  `["abort","PACK_FAILED",msg]` and failure summary metadata, exit `3`.
 - **`imc config --json`** carries the effective config plus two resolved runtime keys, top-level:
   `gameMods` (deploy folder) and `permissiblePath` (Config-Location base). The other directories stay
   relative config values, so scripts resolve that ladder once (the `AUTOMATION.README.md` helpers do).
   `--descriptions` / `--initial` switch to a description map / bundled package.json defaults.
 - **`imc status --json`** is the offline "needs repack / needs deploy" verdict; it never fetches.
-- **TTY progress** is a throttled stderr activity line (never stdout); `--no-progress` /
-  `IMC_NO_PROGRESS=1` disable it. JSON is unaffected.
+- **TTY progress** is a throttled stderr activity display (never stdout), shown only on an
+  interactive console: stdin, stdout and stderr all real non-dumb terminals (`isInteractiveTTY` on
+  stderr, `TERM=dumb` off) and `--json` off. Piped/redirected streams, non-TTY stdin or `--json`
+  never get it; `--no-progress` / `IMC_NO_PROGRESS=1` disable it. JSON is unaffected.
 - Runnable PowerShell/Bash recipes live in `app/AUTOMATION.README.md`; per-command examples are in
   `app/EXAMPLES.README.md`; the flag/value reference is `app/COMMANDS.README.md`; the completed
   command-output design record is [the command backlog](imc-command-backlog.md).
@@ -129,15 +158,32 @@ batch codes.
 - human results → `console.log` (stdout)
 - negative outcomes, degraded states, conflicts → `console.error` (stderr)
 - under `--json`, ALL human lines (including `console.log` progress) are routed to stderr, so
-  stdout stays a pure document/NDJSON stream.
+  stdout stays a pure JSON document/stream.
 
-**Live progress is INTERACTIVE-ONLY**: the activity line is throttled and written to **stderr** only
-when it is a TTY; it is cleared before real stderr output and on exit. Streaming downloads reuse it for
-live byte counts (`Downloading "<name>" ... 12.3 MB / 1400.0 MB (1%)`) through the shared
-`liveDownloadProgress(what)` in `app/core/cli_output.ts`; the `setup` installers (`opencode now`,
-`7zip`, `repak`, `unrealpak`) call the same helper, and the batch line is drawn before the first
-outcome exists, so a single large download never shows a blank console. Non-TTY runs and `--json`
-never get it on stdout. `--no-progress` / `IMC_NO_PROGRESS=1` opt out.
+**Live progress is INTERACTIVE-ONLY**: the activity display is throttled and written to **stderr**
+only when the run is a real interactive console - stdin, stdout and stderr all TTYs, `TERM` not
+`dumb`, and `--json` off (`progressAllowed()` in `core/cli_output.ts`, shared by
+`liveDownloadProgress`/`progressTick`/`progressNote`); it is erased before real stderr output and on
+exit. Streaming downloads
+(and the `setup` installers, `imc update` and `setup wiki`) show a two-row pip/uv-style block
+through `liveDownloadProgress(what)` in `app/core/cli_output.ts`:
+
+```text
+Downloading "<name>" (140.0 MB)
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 12.0/140.0 MB  3.0 MB/s  0:00:04
+```
+
+The first row starts as `Downloading <what>` before any byte arrives; once known it adds
+` (<total> MB)`. The bar is 30 cells (`━` filled, `─` unfilled) and colored only through
+`isColorEnabled({stream: process.stderr})` (green fill, dim track, `NO_COLOR`/`FORCE_COLOR`
+honored); without color it is plain glyphs. The byte count shows `written/total MB` (or
+`written MB` when the total is unknown), speed `MB/s` and elapsed `h:mm:ss`; updates are
+throttled to 250 ms. The block is erased with cursor-up + erase-line (a single-row activity line
+is blanked the same way) so no scrollback residue remains; `progressDone()` leaves the block and
+adds a newline. Callers: repo mod downloads, the `setup` tool installers (`opencode now`,
+`7zip`, `repak`, `unrealpak`, `ue4ss now`/`--force`), `imc update` self-update downloads and
+`setup wiki`. Non-interactive runs (non-TTY stdin/stdout/stderr, `TERM=dumb`) and `--json` never
+get it (stdout or stderr). `--no-progress` / `IMC_NO_PROGRESS=1` opt out.
 
 ## Logging
 

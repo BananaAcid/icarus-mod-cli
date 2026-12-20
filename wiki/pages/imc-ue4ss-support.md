@@ -1,9 +1,9 @@
 ---
 type: synthesis
 area: ue4ss
-updated: 2026-12-18
+updated: 2026-12-19
 sources: [2026-12-17-todos-ue4ss-setup, 2026-12-18-todos-ue4ss]
-as-of: 0.2.206
+as-of: 0.2.217
 ---
 
 # UE4SS support
@@ -36,8 +36,8 @@ Pinned release: `UE4SS_v4.0.0.zip` from the official `UE4SS-RE/RE-UE4SS` v4.0.0 
 SHA-256 `251AD0D1381A241750E036F5918CBF2B5D7EC58EBC608CB2DD09D459D0C81E45`. The download is
 verified against both size and hash before staging; the installer logs the source line
 (`Setup ue4ss: downloading UE4SS 4.0.0 from <url>`) and shows the shared TTY live download progress
-line (`Downloading UE4SS 4.0.0 ... <MB> / <MB> (<pct>%)`; silent under `--json`, pipes or
-`--no-progress`).
+block (`Downloading UE4SS 4.0.0 (<total> MB)` + bar/`written/total MB`/speed/elapsed; silent under
+`--json`, pipes or `--no-progress`).
 
 ### Modes
 
@@ -83,10 +83,12 @@ only.
 
 `0` success / status / already absent; `1` usage, download, hash mismatch, layout, IO error,
 unsupported `ue4ss_core_version`, `now --uninstall`, `now` on another setup target, or no game
-folder on a write; `3` unmanaged safety refusal (`unmanaged-conflict` / `not-managed`). Direct
-`--json` failures are `{ok:false, target:"ue4ss", action, code, error}`; success shapes are listed
-in
-`app/COMMANDS.README.md` § setup. `--force` and `--uninstall` are valid only on `setup ue4ss`.
+folder on a write; `3` unmanaged safety refusal (`unmanaged-conflict` / `not-managed`). `--json`
+streams the setup `steps` document (`{"steps":[` + `{"ok":true,"error":null,"name":"ue4ss"}` row +
+closing summary carrying the status fields or the install/uninstall report fields, `target`,
+`warnings`); failures close the document with `ok:false`, `error:["abort","<KEY>","<msg>"]`,
+`target:"ue4ss"`, `action`, `code` and the exit code above. Full
+shapes are listed in `app/COMMANDS.README.md` § setup. `--force` and `--uninstall` are valid only on `setup ue4ss`.
 
 ### `setup all`
 
@@ -169,8 +171,8 @@ where they differ. Shipped as 0.2.205 (unreleased, uncommitted in this checkout)
   only on `setup ue4ss`/`setup opencode`, and `now --uninstall` is refused exit `1`.
 - **Status help**: blank line above `How to install UE4SS:`.
 - **Download progress**: not in the plan; `acquireReleaseZip()` logs the source line and streams
-  the shared TTY progress line (`Downloading UE4SS 4.0.0 ...`), silent under `--json`/pipes/
-  `--no-progress`.
+  the shared TTY progress block (`Downloading UE4SS 4.0.0 (<total> MB)` + bar/bytes/speed/elapsed),
+  silent under `--json`/pipes/`--no-progress`.
 - **Record/history/backup location**: under `<app_temp_dir>/installs/icarus/ue4ss-core.json`,
   `<app_temp_dir>/installs/history.jsonl` and `<app_temp_dir>/backups/ue4ss-loader/<label>_<stamp>/`
   (last 5 per label) instead of under `app/`, so no generated files land inside `app/`.

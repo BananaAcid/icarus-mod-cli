@@ -8,7 +8,8 @@ as-of: 0.2.188
 
 # Repackability — rebuilding a merged pack from its own files
 
-Condensed record of the retired `TODOS_repackability.md`. Binding behaviour
+Condensed record of the retired `TODOS_repackability.md` (verbatim:
+2026-12-06-todos-repackability). Binding behaviour
 lives in [pack flow](imc-pack-flow.md#repack-inputs-2026-12-06) and the
 [contracts](imc-contracts.md#merge-and-pack); this page keeps the verified evidence, the decisions
 and the implementation record greppable.
@@ -132,7 +133,8 @@ scripts applied, per-mod specs dropped and the stale merged spec shipped byte-id
 
 ## Source
 
-`TODOS_repackability.md` (retired 2026-12-06). Rules:
+`TODOS_repackability.md` (retired 2026-12-06) →
+2026-12-06-todos-repackability. Rules:
 [pack flow](imc-pack-flow.md#merged-recipe-modpackjson-p1-2026-12-06),
 [ledger](imc-pack-flow.md#the-ledger-p3-2026-12-06), [merge rules](imc-merge-rules.md),
 [mod pins](imc-mod-pins.md).

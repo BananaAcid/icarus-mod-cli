@@ -1,9 +1,9 @@
 ---
 type: entity
 area: search
-updated: 2026-12-18
+updated: 2026-12-19
 sources: [app-agents-md-2026-12-02, app-changelog-2026-12-02, 2026-12-04-todo-download-nxm-nexus, 2026-11-28-todos-filters, 2026-12-17-todo-image, 2026-12-18-todos-ue4ss]
-as-of: 0.2.206
+as-of: 0.2.228
 ---
 
 # Mod search, filters and selectors (v0.1.83)
@@ -66,6 +66,9 @@ entries match EVERY `@w<n>` (an all-week mod is available for any week).
 | `@all` | entry week is All/empty OR equals `cachedContentWeek()` |
 | `@release:<tag>` | **download pin**: resolve that GitHub release's asset at download time |
 | `@asset:<id>` | **download pin**: resolve that GitHub release-asset id at download time |
+| `@file:<fid>` | **NexusMods selector**: exact Nexus file id pin (archived rows allowed; `@file:0` errors) |
+| `@file:<glob>` | **NexusMods selector**: `*` filename glob over CURRENT files only, first in API order wins |
+| `@type:<value>` | **selector**: exact, case-insensitive, must match ONE candidate (type / files key / Nexus or URL extension / local archive extension) |
 | `@<version>` | entry VERSION (trimmed, ci, one leading `v` ignored on both sides); exact, glob or `^` (0.2.172) |
 | `@` (empty) or no `@` | no predicate |
 
@@ -100,6 +103,16 @@ metadata cannot prove an asset id), and local surfaces (`mods extract`, pack ope
 reject them with an error instead of silently packing a different mod. Named forms are parsed before
 the generic `@<version>` branch, so `release:...`/`asset:...` never become a version string. See
 [download pins](imc-mod-pins.md).
+
+`@file:` / `@type:` (0.2.213) are download-time selectors too: `qualifiersMatch` ignores `@file:`
+and defers Nexus `@type:` to `modFiles` resolution, while ordinary entries check `entryTypeMatches`
+(`type` key, non-`nexus` `files` keys, URL extension). `@type:` is unique-only (2+ matches are an
+ambiguity error listing candidates; it never globs and never selects GitHub release assets);
+`@file:` is Nexus-only (local surfaces reject it); a sidecar-less local archive matches its own
+archive extension. Values allow no whitespace, `/` or `#` (use `*` to bridge filename parts); only
+one trailing `@` qualifier is parsed per token, and an empty `@file:`/`@type:` falls back to the
+generic `@<version>` qualifier. Full rules and the browser flow:
+[NexusMods browser-assisted downloads](imc-nexus-browser-update.md#nexus-file-selector-rules).
 
 ## Ids and per-file ids
 
@@ -141,10 +154,11 @@ does NOT match `olympus_ore_overhaul`.
 
 EVERY operand (search term, download/extract/unpack/meta name, pack input) resolves in this order:
 
-0. **Nexus link** (`mods download`/`update`/`deploy` only) — a `nexus://<domain>/<id>` marker or an
+0. **Nexus link** (`mods download`/`update`/`deploy` only) - a `nexus://<domain>/<id>` marker or an
    official `nxm://<domain>/mods/<id>[/files/<fid>?key=&expires=]` link is parsed by
-   `parseNexusLink` and resolves by that numeric mod id, bypassing the selector grammar (0.1.125;
-   rules in [Nexus link operands](imc-nexus-links.md)).
+   `parseNexusOperandLink` (link + trailing `@file:`/`@type:`/qualifiers since 0.2.228) and resolves
+   by that numeric mod id, bypassing the selector grammar (0.1.125; rules in
+   [Nexus link operands](imc-nexus-links.md)).
 
 1. **URL** — an explicit `http(s)://` scheme (never a guessed dot-domain).
 2. **Regex** — only in PREFIXED form (`name:/re/`, `id:/re/i`). Compiled once; a bad regex is a user
@@ -204,9 +218,11 @@ resolves against the online source even when the command otherwise prefers local
   there is no sibling, ONE redirect-following `HEAD` probe (`headRequest`) may still accept it: if
   `Content-Disposition` advertises a supported archive name (`headerFileName` → any archive kind),
   that sanitized name is the local file name. This is the browser-copied Nexus/CDN
-  link case — its opaque UUID path carries no extension, and `verifyArchiveFile` is
-  extension-driven, so the advertised `.zip` is what makes the file valid. No sibling and no
-  advertised archive is the hard error
+  link case — its opaque UUID path carries no extension, so the downloader falls back to
+  `Content-Disposition`, then Nexus `modFiles` metadata (name + `detectedFileExtension`), then the
+  entry display name, always appending the canonical archive extension; `verifyArchiveFile` accepts
+  an extensionless path by sniffing magic bytes (7z, ZIP, bare EXMOD JSON) so the file still
+  verifies. No sibling and no advertised archive is the hard error
   `No downloadable archive at URL (no sibling modinfo.json): <url>`.
 - No entry anywhere → `synthesizedUrlEntry` builds one from the file name (`_v<n>_w<n>_P` stripped).
 - The archive goes through the normal `downloadFile` (non-200 → the usual

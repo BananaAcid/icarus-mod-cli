@@ -66,4 +66,4 @@ path is unaffected today.
 
 ## Source
 
-TODOS_uasset_engine.md — sections 5 and 6.4.
+2026-12-05-todos-uasset-engine — sections 5 and 6.4.

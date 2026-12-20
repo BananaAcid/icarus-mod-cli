@@ -1,9 +1,9 @@
 ---
 type: entity
 area: help
-updated: 2026-12-17
-sources: [app-agents-md-2026-12-02, app-changelog-2026-12-02]
-as-of: 0.2.201
+updated: 2026-12-19
+sources: [app-agents-md-2026-12-02, app-changelog-2026-12-02, 2026-12-19-json-layout-spec, 2026-12-19-json-layout-spec-extension]
+as-of: 0.2.219
 ---
 
 # AI help session internals
@@ -22,12 +22,14 @@ downloads, extracted, edits, pak output, game data/cache, EXMOD spec, game asset
 `size`, `modified`, `backups[]`) and `harnesses[]`, plus the shared session fields (`editId`,
 `editIdEnforced`, `createdAt`, `promptFile`, `controlFiles`).
 
-`imc help --json` emits one final document with the same core fields plus `ok:true`, `command`,
-`mode:"json"`, `waited:false`, `editId`, `promptFile`, `promptDataFile`. It does **not** inline the
-prompt text (read `promptFile`); a failure still emits `{ok:false,error}` through the normal handler.
+`imc help --json` emits one final document with the same core fields (`imc`, `docs`, `week`,
+`paths`, `pakTools`, `question`, `logs`, `harnesses`) plus `editId`, `promptFile`,
+`promptDataFile` - no `ok`, `kind`, `command`, `mode` or `waited` (`kind:"help"` stays only in
+`prompt_data.json`). It does **not** inline the
+prompt text (read `promptFile`); a failure emits `{ok:false, error}` through the normal handler.
 
-`imc help --prompts --json` emits a different document: `{ok:true, command:"help", mode:"prompts",
-schemaVersion, sources, prompts:[{key, what, placeholders, text}]}`. `sources[0]` is
+`imc help --prompts --json` emits a different document: `{schemaVersion, sources,
+prompts:[{key, what, placeholders, text}]}` (no `ok`/`command`/`mode`). `sources[0]` is
 `"<packaged prompts.json>"` and each merged user file follows in order. The human form prints the
 same catalog compactly (first line + character count).
 
@@ -170,8 +172,8 @@ same catalog compactly (first line + character count).
   (truncated tree, unsafe relative paths, missing `index.md` rejected), raw downloads stripping the
   `wiki/` prefix, installed via `wiki.staging-<pid>` then `wiki.old-<pid>` backup rename so a
   failure leaves the existing wiki untouched; direct reuse unless `--force`; failures exit `3`.
-  Appended last in `SETUP_STEPS`; inside `setup all` it is info-only (`imc setup wiki [--force]`
-  hint, never network, returns true). `--force` targets now `data`, `all`, `repak`, `wiki`, plus
+  Appended near the end of `SETUP_STEPS` (only `nxm-handler` follows); inside `setup all` it is
+  info-only (`imc setup wiki [--force]` hint, never network, returns true). `--force` targets now `data`, `all`, `repak`, `wiki`, plus
   `setup opencode now`. `setup wiki` is the third `setup` MCP enum target before `all`.
 
 ## Open follow-ups

@@ -1,9 +1,9 @@
 ---
 type: entity
 area: mods
-updated: 2026-12-05
-sources: [app-agents-md-2026-12-02, app-changelog-2026-12-02]
-as-of: 0.1.147
+updated: 2026-12-19
+sources: [app-agents-md-2026-12-02, app-changelog-2026-12-02, 2026-12-19-json-layout-spec, 2026-12-19-json-layout-spec-extension]
+as-of: 0.2.225
 ---
 
 # Pinning mods (update protection + download pins)
@@ -29,10 +29,17 @@ Two independent mechanisms keep a mod off a moving target. They answer different
   (`run "imc mods unpin <operand>"`) always names something that works.
 - A **corrupt** store is a hard error. Silently treating it as empty would let `mods update`
   overwrite a mod the user believed pinned.
+- **JSON unpin mutation** (top-level lists): `removed` holds the full former pin objects, same
+  shape as the `pins[]` rows (`{name, pinnedAt, permanent?, version?, file?, base?}`); `restored`
+  holds those former permanent pin objects plus `files` (the files moved back from `_pinned/`);
+  `notPinned` the operands that were not in the store; the
+  `summary` keeps only `total`, `action:"unpin"`, `file`. Pin mutation summary:
+  `{total, action:"pin", file, added, alreadyPinned, permanent}`.
+- **Plain `mods pin <name>` does not require the mod to be downloaded**: an unknown name is
+  recorded verbatim (exit `0`, no warning); `--permanent` requires a downloaded mod with a
+  `.modinfo.json` sidecar and archive.
 - Bare `mods pin` / `mods unpin` list the store with each row's tier (`update-only` or
-  `permanent vX -> _pinned\<file>`). `--json` returns `{ok, action, file, pins}` (list) or
-  `{ok, action, file, added, alreadyPinned, removed, notPinned, permanent, restored, pins}`
-  (mutation).
+  `permanent vX -> _pinned\<file>`). `--json`: see the JSON bullet above.
 
 ### Permanent pins (`mods pin --permanent|-p`)
 
@@ -58,8 +65,8 @@ files.
 
 ### Where pins are honoured
 
-- `mods update all|'*'` skips pinned mods and reports them under `updateAll.pinned` /
-  `updateAll.pinnedMods`; the human summary appends `, N pinned (skipped)` and then prints
+- `mods update all|'*'` skips pinned mods and reports them under `summary.pinned` /
+  `summary.pinnedMods`; the human summary appends `, N pinned (skipped)` and then prints
   `- pinned:` / `- pinned (permanently):` (store-wide, so permanent vault rows that are not in the
   flat scan still appear). An all-pinned run says so instead of claiming "no downloaded mods found".
 - Bare `mods update` still compares pinned mods (so an available update is visibly blocked), renders

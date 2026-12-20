@@ -1,9 +1,9 @@
 ---
 type: entity
 area: assets
-updated: 2026-12-05
+updated: 2026-12-19
 sources: [2026-12-04-uassetapi-wasi-guide, 2026-12-05-dotnet10-wasi-guide-2, 2026-12-05-todos-uasset-engine]
-as-of: 0.1.148
+as-of: 0.2.212
 ---
 
 # UE5 asset backend — engine-change readiness
@@ -14,8 +14,8 @@ page holds the backend decision and the verified build facts. The gate itself (d
 write the detected pak version, refuse what the backend cannot emit) is documented in
 [pack flow](imc-pack-flow.md#engine-and-pak-gate-01136). The condensed research record (trigger,
 measured baseline, phases and open questions) is
-[engine compatibility research](imc-engine-compat-research.md); its verbatim source is the retired
-`TODOS_uasset_engine.md` (internal).
+[engine compatibility research](imc-engine-compat-research.md); its verbatim source is
+2026-12-05-todos-uasset-engine.
 
 ## Rules
 
@@ -42,7 +42,8 @@ it is a **patching/delta** backend, not a UE4→UE5 converter. That matches the 
 
 ## The wasi-wasm question (answered 2026-12-04)
 
-A pasted guide claims .NET 10
+A pasted guide (verbatim in
+2026-12-04-uassetapi-wasi-guide) claims .NET 10
 builds `wasi-wasm` cleanly and that the failures are configuration mistakes. **The build claim is
 correct; the guide is wrong on the SDK detail and silent on the output format.** Reproduced in a
 throwaway temp project, no repo changes:
@@ -137,7 +138,8 @@ actionable list is `ref/UE5_UASSET_BACKLOG.md`.
 
 ## Second .NET 10 guide (2026-12-05) — recipe vs the build we have
 
-A second pasted guide adds trimming roots, an AOT switch and a raw-pointer ABI sketch. Checked against
+A second pasted guide (2026-12-05-dotnet10-wasi-guide-2)
+adds trimming roots, an AOT switch and a raw-pointer ABI sketch. Checked against
 `ref/uasset-wasm2/src/UassetWasm2/UassetWasm2.csproj` and the built artifact:
 
 | guide claim | what the repo does / measures |
@@ -312,7 +314,7 @@ rather than in an `imc doctor`.
 
 0.1.139 extends the same record to the other two surfaces that already report build identity:
 `imc game updates` ends its text report with the four lines and adds top-level `engine` to `--json`,
-and `setup all` adds `engine` to its JSON and prints the lines when a game is configured. Both use
+and `setup all` adds `engine` to its final JSON summary line and prints the lines when a game is configured. Both use
 the one cache, so no extra probe after the first `status` run per build.
 
 Verified on the real install: `UE4 (unversioned cook, legacy=-7)`, `3.0.39 (changelist 161024),

@@ -8,7 +8,8 @@ as-of: 0.2.166
 
 # `imc convert` hardening (0.2.161-0.2.166) — design record
 
-Condensed record of the retired `TODO_conver_hardening.md`. The binding
+Condensed record of the retired `TODO_conver_hardening.md` (verbatim:
+2026-12-10-todo-convert-hardening). The binding
 behaviour is on [convert](imc-convert.md), [table targets](imc-convert-tables.md),
 [asset targets](imc-convert-assets.md), [data cache](imc-data-cache.md) and
 [week/steamcmd](imc-week-and-steamcmd.md); this page keeps the decisions, the depot-store shape and
@@ -176,5 +177,6 @@ the four READMEs and `APIENDPOINTS`. T14i-k covers the `patch` flavor round-trip
 
 ## Source
 
-`TODO_conver_hardening.md` (retired 2026-12-10). Tests:
+`TODO_conver_hardening.md` (retired 2026-12-10) →
+2026-12-10-todo-convert-hardening. Tests:
 `app/tests/README.md`. Contracts: [`--base` removal](imc-contracts.md) (convert rows).

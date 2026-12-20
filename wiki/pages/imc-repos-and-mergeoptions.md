@@ -1,9 +1,9 @@
 ---
 type: entity
 area: repos
-updated: 2026-12-18
+updated: 2026-12-19
 sources: [app-agents-md-2026-12-02, app-changelog-2026-12-02, 2026-12-04-todo-download-nxm-nexus, 2026-12-18-todos-ue4ss]
-as-of: 0.2.206
+as-of: 0.2.221
 ---
 
 # Repo sources, parsers, and IMM merge options
@@ -176,6 +176,11 @@ source and the listing names all of them.
 | `readme_cache/nmr/<gameId>-<modId>.txt` | one Nexus mod's description converted to Markdown (lazy, only at `--readme`) |
 | `readme_cache/...` | per-repo readme; `cfr` also writes one slice per release |
 
+`<APP_TEMP>` is the store-resolved `app_temp_dir` (package default `.\.cache` next to the app;
+explicit `null` = `.temp`), pushed into the parser context by the CLI; the bare module's `REPO_CTX`
+derives the same package defaults (`app_temp_dir` resolved against the app dir, `info_cache_timeout`,
+`debug`) until `setRepoParserContext()` runs.
+
 `readLocal` (`lrf`, `cfr`, `nmr`) means a LIVE registry is re-read by the merged-list builder instead
 of being served from its snapshot. A FRESH `repos_cache.json` is still overlaid with the live refs
 (and every cached ref those entries delivered is dropped, matched through its `registries`
@@ -219,7 +224,9 @@ in-memory `repoid` to `type`, and `registries` lists the delivering list source(
 
 ## NexusMods Registry (`nmr`)
 
-Discovery is **anonymous** (verified live 2026-12-03); only the download link needs a key.
+Discovery is **anonymous** (verified live 2026-12-03); every download link still needs a key.
+Nexus requests send `Application-Name: icarus-mod-cli` + `Application-Version: <package.json
+version>` (Nexus API docs: stable name, current release version).
 
 - `fetchModInfo` asks GraphQL v2 (`POST https://api.nexusmods.com/v2/graphql`) for the game id, then
   pages `mods(filter: {gameDomainName: [{value, op: EQUALS}]})`. The observed server page cap is
@@ -246,20 +253,30 @@ Discovery is **anonymous** (verified live 2026-12-03); only the download link ne
   stays a secondary match spelling, so `id:429` keeps working.
 - `resolveFileUrl` runs only at download. Marker/short link: one anonymous `modFiles(modId, gameId)`
   query (primary file first, then `MAIN`) cached under `files_cache/nmr/`, then the v1
-  `…/v1/games/<domain>/mods/<id>/files/<fileId>/download_link.json` call with the `apikey` header.
-- **Link operands (0.1.125)**: `mods download`/`update`/`deploy` also accept the site's
+  `…/v1/games/<domain>/mods/<id>/files/<fileId>/download_link.json` call with the `apikey` header
+  plus the Application headers.
+- **Link operands (0.1.125, 0.2.209)**: `mods download`/`update`/`deploy` also accept the site's
   `nxm://<domain>/mods/<id>/files/<fid>?key=&expires=` link (and the marker). A full link pins the
-  file and authorizes one `download_link` call, so it works on a free account; the pair is a
-  credential and the marker/`file:`/`--json.file` stay `nexus://<domain>/<id>`. The rules, error
-  matrix and redaction sinks live in [Nexus link operands](imc-nexus-links.md).
-- Key resolution (`app/credentials_nexusmods.ts`): env `IMC_NEXUS_API_KEY` wins, then
-  `<app dir>/credentials.json` (`{"nexus":{"apiKey":"…"}}`, flat `nexus_api_key` alias). Never
-  `config.json` — that file is copied and often committed.
-- No key: the command prints the key locations plus the mod page and the manual / “Mod manager
-  download” path, then a `Manual download:` line naming the configured `downloads_dir` where the
-  browser archive belongs. Free key (`403`): the same page + manual message, not a raw HTTP error.
-  `401` (bad key), `410` (expired link), `429` (quota) and a failed transfer/verification each get a
-  specific line; the manual line is repeated because the browser route still works.
+  file: one `download_link` call plus, on 200 only, a best-effort cached anonymous `modFiles(modId, gameId)`
+  lookup for the exact `fileId` (failures ignored) supplying download filename/extension metadata. The pair
+  authorizes the free-account download **on top of** the required API key, never instead of it. Without a
+  key the resolver stops before any request (even with a pair) and names the free-key URL. The pair is a
+  credential and the marker/`file:`/`--json.file` stay `nexus://<domain>/<id>`. Opaque CDN URLs save under
+  a meaningful name with the canonical archive extension (Content-Disposition > metadata > entry name,
+  post-verify magic sniff last; see [Nexus link operands](imc-nexus-links.md#download-filename-and-archive-extension-02209)).
+  Rules, 401 classification and redaction sinks live in [Nexus link operands](imc-nexus-links.md).
+- Key resolution (`app/repos/credentials_nexusmods.ts` `readNexusApiKey`): env
+  `IMC_NEXUSMODS_APIKEY` > config `nexusmods_apikey` > legacy env `IMC_NEXUS_API_KEY` >
+  `<app dir>/credentials.json` (`{"nexus":{"apiKey":"…"}}`, flat `nexus_api_key` alias);
+  empty/whitespace is absent. Free key: `https://www.nexusmods.com/settings/api-keys`. `imc config`
+  masks secret-like values as `***`; the key is never logged or echoed.
+- No key: fail fast before any request with the free-key URL, the mod page and the manual /
+  “Mod manager download” path, then a `Manual download:` line naming the configured `downloads_dir`
+  where the browser archive belongs. `401` JSON `message` is pattern-matched: "valid API Key" = bad
+  key, "authentication method" = missing auth, else a pair means rejected/expired; raw response
+  text is never echoed. Free account `403`: the page + manual message, not a raw HTTP error.
+  `410` (expired link), `429` (quota) and a failed transfer/verification each get a specific line;
+  the manual line is repeated because the browser route still works.
 - `modinfoUrl` is the repo-level catalogue page; every listed mod's `modinfo` is its own page
   (`.../mods/<id>`, via `entryModinfoUrl`), and that same page is its `readmeURL`.
 - Config: the `nmr` entry(s) in `config.registries` (default entry url `icarus`; url accepts a domain,

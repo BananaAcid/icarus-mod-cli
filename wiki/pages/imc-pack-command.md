@@ -1,9 +1,9 @@
 ---
 type: entity
 area: pack
-updated: 2026-12-18
-sources: [app-agents-md-2026-12-02, app-changelog-2026-12-02, 2026-12-18-todos-ue4ss]
-as-of: 0.2.206
+updated: 2026-12-19
+sources: [app-agents-md-2026-12-02, app-changelog-2026-12-02, 2026-12-18-todos-ue4ss, 2026-12-19-json-layout-spec, 2026-12-19-json-layout-spec-extension]
+as-of: 0.2.219
 ---
 
 # `imc pack` — container output (no `.pak`)
@@ -150,7 +150,7 @@ and merged identities do not carry them. See
   ⚠️ Behaviour change accepted 2026-12-16: directories now require a trailing separator; a bare
   `--out D:\dist` is a file, not a directory.
 - An explicit file extension that disagrees with `containerType` is allowed: the file is written
-  verbatim and a warning is printed (text mode) and collected in `--json.warnings[]`.
+  verbatim and a warning is printed (text mode) and collected in `summary.warnings[]`.
 - A re-run overwrites the container (update semantics, like a repack).
 
 ## Refusals and exits
@@ -169,22 +169,31 @@ container when 7-Zip is missing (names `imc setup 7zip`). Exit `0`: container wr
 
 ## `--json`
 
+Stdout is one streamed document: `{"mods": [` with one input mod name string row per mod in
+final merge order, `,` lines between rows, then closing `"ok"`/`"error"` and a nested `summary`:
+
 ```json
-{ "ok": true, "type": "exmod", "containerType": "exmodz", "name": "IMC_Merged_Mod",
-  "container": "<abs path>", "ext": ".EXMODZ", "entries": 42, "bytes": 12345,
-  "withData": false, "week": "260", "mods": ["A", "B"],
-  "delta": { "rows": 12, "patches": 0, "dumps": 0, "payloadOnly": [] },
-  "warnings": [] }
+{"mods": [
+"A"
+,
+"B"
+],
+"ok": true,
+"error": null,
+"summary":
+{"type":"exmod","containerType":"exmodz","name":"IMC_Merged_Mod","container":"<abs path>","ext":".EXMODZ","entries":42,"bytes":12345,"withData":false,"week":"260","mods":["A","B"],"delta":{"rows":12,"patches":0,"dumps":0,"payloadOnly":[]},"warnings":[]}
+}
 ```
 
 `containerType` is the selected container token; `ext` is the **actual output extension** (the
-container extension for a directory target; the explicit file's own extension — or the appended
-container extension — for a file target). `delta` is `{rows, patches, dumps, payloadOnly[]}` for
-`exmod`/`patch` and `null` for `mixed`/`minimal`/`none`/`bundle`. Since 0.2.206 the document also
+container extension for a directory target; the explicit file's own extension - or the appended
+container extension - for a file target). `delta` is `{rows, patches, dumps, payloadOnly[]}` for
+`exmod`/`patch` and `null` for `mixed`/`minimal`/`none`/`bundle`. Since 0.2.206 the summary also
 carries `ue4ss: [{name, kind, folder, entries}]` and (only when non-empty, except bundles where it is
 always an array) `conflicts: [{name, kept, skipped}]`; a bundle emits `type:"bundle"`,
-`containerType:"bundlezip"`, `delta:null` and `bundle: {mods, file, archives}`. A failure keeps
-`ok:false`, `container:null`, `type` and the warnings, plus `error` (the shared exit-document patch).
+`containerType:"bundlezip"`, `delta:null` and `bundle: {mods, file, archives}`. A failure closes the
+open stream with `ok:false`, `error:["abort","PACK_FAILED","<msg>"]`, summary `container:null`,
+`type` and the warnings, exit `3`.
 The repack `pak` document is never emitted on this path.
 
 ## Archive-kind table and archive surfaces

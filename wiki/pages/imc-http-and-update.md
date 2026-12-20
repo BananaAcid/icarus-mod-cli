@@ -1,9 +1,9 @@
 ---
 type: entity
 area: transport
-updated: 2026-12-16
+updated: 2026-12-19
 sources: [app-agents-md-2026-12-02, app-changelog-2026-12-02]
-as-of: 0.2.197
+as-of: 0.2.211
 ---
 
 # HTTP transport and self-update
@@ -45,11 +45,15 @@ never renamed into place.
 
 **`downloadFile` streaming**: bytes go to `<outPath>.download`; the rename happens only after HTTP 200
 + a complete body; the temp is cleaned on every failure path. Its optional 4th argument
-`onProgress(written, total)` reports bytes for an interactive-TTY activity line; the setup installers
-(`setup opencode now`, `setup 7zip`, `setup repak`, `setup unrealpak`) pass the shared
-`liveDownloadProgress(what)` from `app/core/cli_output.ts` so they show the same display as
-`imc mods download`. Wording is preserved byte-for-byte from the pre-extraction code (`'timeout'` →
-`'download timeout'`, redirect loop stays SILENT because the caller reports it).
+`onProgress(written, total)` reports bytes for an interactive-TTY activity block. The repo downloads,
+the setup installers (`setup opencode now`, `setup 7zip`, `setup repak`, `setup unrealpak`,
+`setup ue4ss now`/`--force`), `imc update` downloads and `setup wiki` pass the shared
+`liveDownloadProgress(what)` from `app/core/cli_output.ts` (`Downloading <what> (<total> MB)` over
+a 30-cell `━`/`─` bar with `written/total MB`, `speed MB/s`, `elapsed h:mm:ss`, 250 ms throttle;
+colored through the shared color gate on stderr, erased with cursor-up/erase-line before real
+output; see [testing](imc-testing.md#output-stream-convention)). `net.ts` imports only
+`progressClear` from that module. Wording is preserved byte-for-byte from the pre-extraction code
+(`'timeout'` → `'download timeout'`, redirect loop stays SILENT because the caller reports it).
 
 **`httpStatusHint()`** is per-status: 401 `(unauthorized)`, 403 `(forbidden)`, 404
 `(not found - broken/removed link)`, 410 `(gone)`, 429 `(rate limited)`, other 4xx
@@ -105,6 +109,8 @@ normalize current → fetch release → numeric dotted compare → already-curre
 no-op success (NO download) → pick download (bare or zip) → remove stale temps → download → bare:
 verify magic + swap; zip: download to `<exe>.new.zip`, extract via the native backend ladder, find the
 binary, move to `<exe>.new`, verify + swap. Any failure removes temps and leaves the target untouched.
+Both the ZIP and the bare download stream through `liveDownloadProgress('imc ' + release.version)`
+and clear the block before continuing.
 
 - **ZIP payload discovery**: the wanted basename first, else the SINGLE file carrying the platform's
   executable magic. Zero or 2+ magic candidates is a hard error — the updater never guesses.

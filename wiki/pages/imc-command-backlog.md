@@ -10,6 +10,15 @@ as-of: 0.1.109
 
 Completed design record for the command surface (moved from `app/TODO_COMMAND_OPTIMIZATION.md`, 2026-12-02). **No further entries** — the backlog is done. Reference: `app/COMMANDS.README.md`, `app/EXAMPLES.README.md`, `app/AUTOMATION.README.md`; shipped detail is the 0.1.109 changelog entry.
 
+> [!warning] Superseded
+> The NDJSON streaming shapes described below (v0.1.109, and the 0.2.212 setup NDJSON) were replaced
+> in 0.2.217 by the streamed one-document layout, completed in 0.2.219 for every command in
+> [imc-json-layout](imc-json-layout.md): all multi-item commands (including `mods download/extract/
+> update <names>`, bare/`all` update, `deploy`, `convert`/`--verify`, pack/repack, `setup <target>`,
+> listings/search) stream one valid JSON document with a domain list (`mods`/`deployed`/`targets`/
+> `steps`), closing `ok`/`error` and a nested `summary` object on its own line; summary-only info
+> commands nest totals under `summary`.
+
 ## What already works
 
 - **Exit codes carry the control flow.** `0/1/2/3` separates success, total failure, partial batches
@@ -107,6 +116,14 @@ Setup is mostly install/one-time work, not the weekly loop:
 `{ok, target, steps: [{name, ok}], warnings[]}` via console/exit patching, so one implementation
 covers `setup all` and every single step. `steps` lists only the steps that actually ran. The exit
 code stays `0/3`.
+
+> [!warning] Superseded (0.2.212)
+> `imc setup <target> --json` (every target incl. `setup all`) now streams NDJSON: one
+> `{"name":"<step>","ok":<bool>}` line per finished step, then one final summary
+> `{...targetFields, ok, target, steps, warnings, engine?, error?}`. `error` is present iff
+> `ok === false`; a failure or thrown error closes the stream with `error` before its non-zero exit.
+> The single-document shape below describes 0.1.109. See
+> [testing](imc-testing.md#automation-contract-01109) and the 0.2.212 changelog entry.
 
 ## `--json` coverage (v0.1.109)
 

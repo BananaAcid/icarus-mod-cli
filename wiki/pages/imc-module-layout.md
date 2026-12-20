@@ -9,7 +9,7 @@ as-of: 0.2.183
 # Command-module layout (one file per command)
 
 The 2026-12 rework split the 20,050-line `main.ts` into one module per command surface. WHERE a
-symbol lives is left to the source tree; this page holds the layout RULES and why they exist.
+symbol lives is the codemap; this page holds the layout RULES and why they exist.
 
 ## The layout
 
@@ -99,5 +99,5 @@ is the inventory.
 
 ## Source
 
-the code-rework plan — the implementation
+2026-12-14-todos-code-rework — the implementation
 contract, the per-phase decisions and the gate evidence.

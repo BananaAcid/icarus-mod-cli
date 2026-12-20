@@ -1,9 +1,9 @@
 ---
 type: entity
 area: mcp
-updated: 2026-12-11
-sources: [app-agents-md-2026-12-02]
-as-of: 0.2.167
+updated: 2026-12-19
+sources: [app-agents-md-2026-12-02, app-changelog-2026-12-02, 2026-12-19-json-layout-spec, 2026-12-19-json-layout-spec-extension]
+as-of: 0.2.219
 ---
 
 # imc MCP server (`imc start mcp`)
@@ -69,15 +69,17 @@ reported to stderr and falls back to the default (never silently ignored); port 
 | `imc_pack` | `imc <mod> ...` (repack/merge) |
 | `imc_pack_container` | `imc pack <mod> ... --type <t>` (container, no `.pak`; `type` required) |
 | `imc_convert` | `imc convert <mod>` |
-| `imc_setup` | `imc setup <target> [now] [--force]` (incl. `imc-handler [--unregister] [--dry-run]`, `ue4ss [now] [--force] [--uninstall]`; `now` only valid with `opencode`/`ue4ss`, and refused with `uninstall` on `ue4ss`) |
+| `imc_setup` | `imc setup <target> [now] [--force]` (incl. `imc-handler`/`nxm-handler` `[--unregister] [--dry-run]`, `ue4ss [now] [--force] [--uninstall]`; `now` only valid with `opencode`/`ue4ss`, and refused with `uninstall` on `ue4ss`; `nxm-handler` is info-only inside `all`) |
 | `imc_update` | `imc update [latest\|version]` |
 | `imc_ai_help_session` | `imc help\|ai --no-wait ["<question>"]`, or `imc help --prompts` with `prompts:true` |
 | `imc_run` | any argv (except `start` / `--edit`) |
 
 Each typed tool accepts its command's flags plus `json` (default true). A non-zero exit is a tool
 result with `isError: true` and the CLI's stderr in the text — never a JSON-RPC transport error.
-`structuredContent` is `{ok, exitCode, command, data}` when stdout parses as JSON (NDJSON becomes an
-array).
+`structuredContent` is `{ok, exitCode, command, data}` when stdout parses as JSON (whole-document
+stdout from every command, including the streamed `{"mods":[...]}` / `{"deployed":[...]}` /
+`{"targets":[...]}` / `{"steps":[...]}` documents with closing `ok`/`error`/`summary`, becomes
+one object; a legacy NDJSON stdout falls back to an array).
 
 `imc_mods_download` also accepts `imc://download/<mod>` / `imc://<mod>` operands. A merged-pack
 download is offered for deploy only on a TTY, so an MCP call (always `--json`) never prompts; the

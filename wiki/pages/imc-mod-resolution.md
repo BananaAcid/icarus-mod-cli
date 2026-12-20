@@ -1,9 +1,9 @@
 ---
 type: entity
 area: resolution
-updated: 2026-12-18
+updated: 2026-12-19
 sources: [app-agents-md-2026-12-02, app-changelog-2026-12-02, 2026-12-04-todo-download-nxm-nexus, 2026-12-18-todos-ue4ss]
-as-of: 0.2.206
+as-of: 0.2.230
 ---
 
 # Local mod resolution, naming, and the mods surfaces
@@ -60,6 +60,15 @@ constituents' names.
 pool (extracted first, then downloads), every row
 `- <name> (<src>) - <copy-pastable path>`. Orphan sidecars (no archive beside) are skipped.
 
+**Online fallback step (repack/pack, 0.2.230).** `resolveModSource(input, filters, { online })`
+passes `missSink` into `resolveLocalMod`, so the local MISS report is deferred as a thunk. Only a
+true local miss (not an ambiguity, not a typed non-container hard stop, not a filter miss and not a
+path-shaped token) then resolves the operand against the repos, downloads + auto-extracts it and
+continues with the extracted directory; if the online attempt also fails the local-miss report is
+flushed first, then the online lines. `nexus://`/`nxm://` operands skip the local ladder entirely
+(a foreign-domain `nxm://` link errors without forwarding). Details and the `-n` browser gate:
+[NexusMods browser-assisted downloads](imc-nexus-browser-update.md#repackpack-online-fallback-02230).
+
 ## `pickModFile()` — multi-file mods
 
 A modinfo entry's `files` object can list ALTERNATIVE containers of the same mod. Picked by key ladder:
@@ -75,9 +84,26 @@ A bare `.EXMOD` IS a mod file (the mergeoptions bundle ships one per option), bu
 it is always the richer choice. Empty values (`pak: ""`) are skipped.
 `nexus` (v0.1.119) is an `nmr` marker (`nexus://…`), resolved to a real URL by the parser's
 `resolveFileUrl` immediately before the download. `mods download` also accepts the official
-`nxm://<domain>/mods/<id>[/files/<fid>?key=&expires=]` operand directly (0.1.125): a full link pins
-the file and carries the site-minted auth pair, so `resolveFileUrl` skips the file-list query and
-`pickModFile`. Grammar and credential rules: [Nexus link operands](imc-nexus-links.md).
+`nxm://<domain>/mods/<id>[/files/<fid>?key=&expires=]` operand directly (0.1.125; an API key is
+required for every download, see 0.2.209): a full link pins the file and carries the site-minted
+auth pair, so `resolveFileUrl` makes one `download_link` call then a best-effort cached anonymous
+`modFiles` metadata lookup for the exact file id; the pair never replaces API authentication, and
+opaque CDN URLs are saved under a meaningful filename + canonical archive extension
+([details](imc-nexus-links.md#download-filename-and-archive-extension-02209)).
+Grammar and credential rules: [Nexus link operands](imc-nexus-links.md).
+
+Since 0.2.213 a free-account Nexus `403` (no auth pair) is flagged `browserFallback: true` by
+`resolveNmrFileUrl`; `mods download <mod> ...` and the online `mods update` forms pass the entry
+through the `nexusOpen` hook (`--nexusmods-allow-open`/`-n`): flag off returns the needs-flag error
+and no browser; flag on opens a visible headed Chrome/Edge/Firefox window on the mod page (dedicated
+profile `<app_temp_dir>/nexus_browser/<browser>/profile`), captures the Vortex / "Mod manager
+download" click as an `nxm://` link, closes the browser and retries `resolveNmrFileUrl` once with
+`target = {fileId, key, expires}`. The `modFiles` default pick uses CURRENT files only
+(`primary` -> `MAIN` -> first current; `ARCHIVED`/`OLD_VERSION` rows are skipped). `@file:<fid>` /
+`@file:<glob>` / `@type:<value>` select a specific file before the download; the sidecar remembers
+`nexusFileId`/`nexusFileName` (+ `nexusFileGlob`/`nexusFileType`), and `mods update all`
+re-resolves the remembered glob/type against the fresh file list instead of reusing a stale file id.
+Rules, errors, JSON fields and teardown: [NexusMods browser-assisted downloads](imc-nexus-browser-update.md).
 Per-branch URLs need no special handling: `normalizeGithubRawUrl` carries everything between `/raw/`
 and the file name verbatim.
 
@@ -108,9 +134,9 @@ result → the caller's fallback.
 
 | form | behaviour |
 | --- | --- |
-| bare `imc mods update` | informational: compare every sidecar in `downloads_dir`, stream one block per mod, **exit 0 always** |
-| `imc mods update <name> ...` | re-download by name, historical 0/1/2 exits |
-| `imc mods update all` / `'*'` | batch: compare every installed mod and re-download available updates in one run |
+| bare `imc mods update` | informational: compare every sidecar in `downloads_dir`, stream one block per mod, **exit 0 always** (no `--nexusmods-allow-open`) |
+| `imc mods update <name> ...` | re-download by name, historical 0/1/2 exits; `--nexusmods-allow-open`/`-n` allows the visible NexusMods browser click |
+| `imc mods update all` / `'*'` | batch: compare every installed mod silently (no comparison list) and re-download available updates in one run; `--nexusmods-allow-open`/`-n` allows the visible NexusMods browser click; a remembered `nexusFileGlob`/`nexusFileType` sidecar selector is re-resolved against the new file list |
 
 Binding decisions for the batch form:
 
@@ -121,13 +147,20 @@ Binding decisions for the batch form:
   `null → null` pair is excluded explicitly (`compareModVersions(null, null)` reports `update`, which is
   meaningless for a mod with no downloaded version).
 - **No second resolution pass** — the `RepoHit` from the compare pass is reused by the download task.
-- Output: the same streamed compare blocks, then buffered download lines in target order, then exactly
-  one summary line `Update all: N checked, C update(s), D downloaded, F failed[, W warning(s)]`.
-- `--json` keeps the streamed compare document and appends `"updateAll"`.
+- Output: the comparison list is NOT printed on the batch form - the compare pass runs silently
+  (`compareInstalledMods(..., { silent: true })`); text output is the buffered download lines in
+  target order, then (when there was at least one compare candidate) a blank line and exactly one
+  summary line `Update all: N checked, C update(s), D downloaded, F failed[, W warning(s)]`.
+  Warnings are only counted in the summary, never listed.
+- `--json` keeps the streamed compare document (`mods` rows, `checkedAt`, `ok`/`error`); the
+  update-all counts flatten into `summary` (no `updateAll` key).
+- `--names` (compare header shows the mod NAME instead of the repo id) is valid only on bare
+  `imc mods update`; it is rejected on `all`/`*` and named updates because that comparison list is
+  not printed there.
 - `--simple`/`-s` on the bare update suppresses blocks whose kind is `equal` (warnings still show).
   On the mods listings (`mods`, `mods <term>`, bare `mods download`/`mods extract`) the same flag
   hides the `file:`/`modinfo:`/`repo:` columns instead, and on `imc repos` / `imc mods list` it
-  prints only the repo URLs; named flows and `--json` listings refuse it
+  prints only the repo URLs; named/update-all flows and `--json` listings refuse it
   (see [overview](imc-overview.md#command-surface)).
 
 ## `mods meta` — sidecar back-fill (v1.0.60)

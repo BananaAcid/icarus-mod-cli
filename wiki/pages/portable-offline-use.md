@@ -1,9 +1,9 @@
 ---
 type: entity
 area: portable
-updated: 2026-12-17
+updated: 2026-12-19
 sources: [app-agents-md-2026-12-02, app-changelog-2026-12-02]
-as-of: 0.2.200
+as-of: 0.2.211
 ---
 
 # Portable and offline use
@@ -43,7 +43,7 @@ The whole folder then travels as one unit. The config ladder is unchanged —
 ## Tools
 
 `imc setup repak`, `imc setup 7zip` and `imc setup unrealpak` download the missing tools (on an
-interactive TTY with the same live byte-count stderr activity line as `imc mods download`); on an
+interactive TTY with the same live two-row stderr progress block as `imc mods download`); on an
 offline machine, place them first and point at them:
 
 ```json

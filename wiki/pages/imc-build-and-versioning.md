@@ -19,8 +19,8 @@ first two. It never decreases; `x.x` moves only by explicit decision.
 - **Released builds**: `v0.1.60` (preview, 2026-11-21), `v0.1.100` (2026-11-30), `v0.2.191`
   (pre-release, 2026-12-16) and `v0.2.199` (pre-release, 2026-12-16; Windows x64 + Linux x64 and
   arm64 zips). Every other number, the `1.0.x` ones included, was unreleased development state.
-  Older notes that say "`v0.1.60` is the only release" predate `v0.1.100` - see the
-  [GitHub releases page](https://github.com/BananaAcid/icarus-mod-cli/releases). All releases are pre-releases
+  Older notes that say "`v0.1.60` is the only release" predate `v0.1.100` - see
+  imc-changelog (archive not published). All releases are pre-releases
   (`/releases/latest` 404s).
 - **History**: up to `1.0.0.48` the scheme was 4-part `x.x.x.<build>`; `1.0.0.48` → `1.0.49` dropped
   the always-zero third part. Older changelog entries keep their historical spellings.

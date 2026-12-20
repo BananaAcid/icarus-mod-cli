@@ -1,9 +1,9 @@
 ---
 type: entity
 area: config
-updated: 2026-12-17
+updated: 2026-12-19
 sources: [app-agents-md-2026-12-02, app-changelog-2026-12-02]
-as-of: 0.2.205
+as-of: 0.2.226
 ---
 
 # Config store and caches
@@ -58,6 +58,33 @@ Invalid JSON or an array top level is a **hard error** (exit 1); defaults stay l
 
 The bootstrap notice is **silent by default**: `Config store initialized: <path>` prints only when
 debug is on, and only on the run that created the file.
+
+## Package defaults in code (single source)
+
+Every default in app code derives from `package.json` `config` - never a hardcoded duplicate
+(2026-12-19):
+
+- leaf modules use a static JSON import (`import PKG from '../../package.json' with { type: 'json' }`),
+  which Bun bundles into compiled binaries: `repos/repo_parsers.ts` (`appTemp` =
+  `app_temp_dir` resolved against the app dir, null/empty -> `<appdir>\.temp`; `infoCacheTimeoutMin`
+  = `info_cache_timeout`, fallback 1440; `debug`), `core/config_keys.ts` (`DEFAULT_PAK_TOOL`,
+  `NEXUSMODS_BROWSER_CHOICES`, `DEFAULT_NEXUSMODS_BROWSER`, `DEFAULT_ASSET_BACKEND`,
+  `DEFAULT_FORCE_RECOVERABLE`), `platform/mcp_server.ts` (`MCP_HTTP_DEFAULT_HOST`,
+  `MCP_HTTP_DEFAULT_PORT`), `platform/ue4ss.ts` (`UE4SS_PINNED_VERSION`), `platform/ue4ss_deploy.ts`
+  (reuses it), `engine/steamcmd.ts` (`steamcmd_cache_timeout`), `repos/nexus_update.ts`,
+  `commands/repack.ts` and `asset/uasset_merge.ts` (`force_recoverable` / `asset_backend`).
+- `main.ts` keeps `loadPkg()` (embedded `PKG_EMBEDDED` in compiled builds, fresh `package.json`
+  read in source runs) and derives `pkgConfigDefaults()`, `pkgDefault(key)` and
+  `pkgDefaultString(key)`: `DEFAULT_APP_TEMP_REL` (`app_temp_dir`), `app_temp_dir`,
+  `icarus_content_mod_path`, `pak_output_dir`, every `tempDirFromConfig()` default, cache-timeout
+  fallbacks and warning text, `laanp_script_enable` seeding and both `discoverConfig()` seeds.
+- The real CLI pushes the store-resolved `APP_TEMP` and lazy `CFG` probes into the repo parsers
+  (`setRepoParserContext`), so parser caches (`modinfo_cache`, `readme_cache`) land under the same
+  `<app_temp_dir>` as every other cache. A bare module keeps the package-derived fallbacks for unit
+  tests.
+
+Remaining literals are only fallbacks when the package value is missing/invalid, enum/grammar
+values, CLI flag defaults (`convert --format auto`) or release metadata (`UE4SS_RELEASES`).
 
 ## Who reuses the ladder
 
@@ -117,7 +144,10 @@ store only through `app_temp_dir` - not on the store file's location.
 App-generated writes persist **only keys whose resolved value differs from the current package.json
 defaults** (nested objects diffed recursively; arrays and scalars atomic). Defaults therefore stay
 live across app updates, and a fresh `{}` store is invisible. Keys present in the store but unknown
-to the defaults survive regeneration verbatim — store-only user keys are never dropped.
+to the defaults survive regeneration verbatim - store-only user keys are never dropped. A key that
+equals the current package default (for example a legacy `pack_modmeta: true` or
+`app_temp_dir: ".\.cache"`) is therefore dropped on the next write - no false/null override is
+regenerated.
 
 ## Caches and their invariants
 
@@ -148,8 +178,26 @@ under the temp root directly.
 
 `discoverConfig()` builds fresh/gold values with the machine probes, preserves user state from the
 **merged** base (defaults ⊕ store), and writes via `writeConfigStoreDiff(cfg)` — not `savePkg`.
-The pkg fallback path (`Steam/Icarus content path not found`) also persists to the store and tells
-the user to set `icarus_content_path` there. `setup unrealpak`'s found-exe preference goes through
+Both seeds start from `{ ...pkgConfigDefaults() }` overlaid with `mergedBase` (all store overrides,
+explicit nulls included), so user values survive and equal-to-default values stay out of the
+sparse store:
+
+- **early no-content path** (`Steam/Icarus content path not found`): sets the discovered manager,
+  null content path, UnrealPak path and Steam libraries, then writes the sparse diff and throws the
+  expected error telling the user to set `icarus_content_path` in the config store.
+- **full regeneration**: starts from the same merged base, resets the conditional-seed keys
+  (`ue4ss_core_version`, `sevenzip_path`, `info_cache_timeout`, `repo_cache_timeout`), sets
+  `laanp_script_enable` from `laanpScriptSeed(pkgDefault('laanp_script_enable'))`, seeds
+  `harnesses` from `HARNESS_DEFAULTS`, and resets the user-owned dir keys (`pak_output_dir`,
+  `app_temp_dir`, the temp sub-folder keys, `game_data_path`, `game_assets_dir`,
+  `icarus_content_mod_path`, `ue4ss_win64_dir`) to their package defaults; `preservedConfig` then
+  re-applies legacy `unrealpak_modmeta` -> `pack_modmeta`, boolean/mixed `laanp_script_enable`,
+  non-empty timeout/`ue4ss_core_version` strings, array `harnesses`, non-empty dir strings or an
+  explicit store `null` for the user dir keys, and an existing `unrealpak_path`/`sevenzip_path`.
+  Discovered machine fields overwrite their defaults; a store `registries` array replaces the
+  package list (else `[]`); then the sparse diff is written.
+
+`setup unrealpak`'s found-exe preference goes through
 `setConfigStoreKey('unrealpak_path', found)`.
 
 **Probe gotcha**: Windows `fs.copyFileSync` keeps the SOURCE mtime, so a sandbox app copy made right
@@ -163,6 +211,17 @@ defaults, so drift mispairs the surface), and every stated default must equal th
 Never describe the retired `.\temp` layout in a description — use `<app_temp_dir>\...`. `--help`
 stays key-free by design, so a description change never needs a help change but **does** require
 re-pinning the golden.
+
+## `nxm_forward_timeout` (0.2.226)
+
+`"mm:ss"` auto-close countdown for an OS-launched forwarded-only non-Icarus `nxm://` console window,
+default `"00:04"` (4 s), placed after `nexusmods_browser` in both `config` and
+`config_descriptions`. `parseMmSsSeconds` (`app/core/utils.ts`) accepts minutes unbounded and
+seconds 0-59 (same grammar shape as `parseHhMmMinutes`); `nxmForwardTimeoutSec()` in `app/main.ts`
+reads `CFG.nxm_forward_timeout`, falls back to the package default on null/missing, and warns
+`Ignoring invalid config.nxm_forward_timeout "<v>" - expected "mm:ss" (e.g. "00:04"). Using default
+00:04.` on an invalid non-null value. User-facing handler windows only; `--json`/MCP output and
+non-TTY runs never read it for output/hold. Full contract: [imc-url-handler](imc-url-handler.md#console-hold-02192).
 
 ## `game_data_path` = the persistent `--data` (v1.0.52)
 
@@ -189,6 +248,35 @@ including the two runtime keys; `--initial` shows the bundled `package.json` con
 store merge and no runtime keys; combined they emit `key -> { description, initial }`. The runtime
 keys are computed per run and never written to the store, so their descriptions live in code, not
 in `config_descriptions` (which stays a key-for-key mirror of `config`).
+
+**Secret masking (0.2.209)**: values whose key name matches
+`/(?:api[_-]?key|token|secret|passw(?:or)?d)/i` - including unknown store-only keys such as
+`nexusmods_apikey_project_*` - print as `***` when set, in text and `--json`; `null`/unset stays
+`null`. `--descriptions` carries no values and `--initial` shows the shipped default (`null` for
+`nexusmods_apikey`). The mask is applied to the value view, so unknown store-only secret keys are
+covered too and a real key can never appear in a golden/probe capture.
+
+**`nexusmods_apikey` (0.2.209)**: NexusMods API key used by downloads (default `null`); env
+`IMC_NEXUSMODS_APIKEY` overrides it, with legacy `IMC_NEXUS_API_KEY` / `<app dir>/credentials.json`
+as lower-precedence fallbacks. It is a normal user-owned config key whose value is masked; the
+discovery regeneration paths preserve a user-set key (early no-content path and full regeneration).
+Nexus download rules: [Nexus link operands](imc-nexus-links.md#credentials-and-redaction).
+
+**`nexusmods_apikey` via `setup nxm-handler` (0.2.209)**: `imc setup nxm-handler <token>` is the
+only CLI writer of this key. It writes through the sparse store (`setConfigStoreKey`), so clearing
+restores the package default (`null` = key dropped from the sparse store). The API key is **never**
+backed up. A real registration snapshots a pre-existing foreign `nxm://` handler registration once
+to `<app_temp_dir>/nxm_handler_restore.json` (Windows: raw `reg.exe export` of
+`HKCU\Software\Classes\nxm`; Linux: previous `xdg-mime` default desktop id); repeated registrations
+keep the original restore file, nothing is written when no handler or imc's own handler was
+registered, and a capture error aborts registration. A real `--unregister` clears `nexusmods_apikey`
+(`null`, updating the runtime config), restores that saved handler, then removes the restore file.
+With no restore file it just removes imc's handler and clears the key. A corrupt restore file makes
+`--unregister` warn and leave handler/config/restore file unchanged; registration replaces it when
+a foreign handler was captured (and removes it when none/imc's own); a failed restore keeps it for a
+retry. `--dry-run` and `setup all` never touch config or the restore file; config/restore-file writes
+happen only when the scheme registration step succeeds. Tokens/keys are never printed. Command
+contract: [url handler](imc-url-handler.md#nxm-handler-token-and-handler-restore-02209).
 
 ## Source
 

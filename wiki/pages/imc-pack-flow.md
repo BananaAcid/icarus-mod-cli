@@ -1,9 +1,9 @@
 ---
 type: entity
 area: pack
-updated: 2026-12-18
+updated: 2026-12-19
 sources: [app-agents-md-2026-12-02, app-changelog-2026-12-02, 2026-12-06-todos-repackability, 2026-12-18-todos-ue4ss]
-as-of: 0.2.206
+as-of: 0.2.219
 ---
 
 # Pack flow, naming, modbundles and extraction
@@ -53,8 +53,9 @@ an explicit `pak_tool` always wins, and an invalid value falls back to `repak`.
 `setup repak` downloads the pinned v0.2.3 asset for the **current OS/arch** into `app_temp/repak/`
 (Windows x64 → `.zip`, Linux x64 → `.tar.xz`) and names it `repak.exe` on Windows, `repak`
 elsewhere. On an interactive TTY the download streams to disk and shows the shared live
-`Downloading repak <version> ... <MB> / <MB> (<pct>%)` activity line on stderr (same display as
-`imc mods download`; `--no-progress` / `IMC_NO_PROGRESS=1` disables it). v0.2.3 publishes no macOS
+`Downloading repak v0.2.3 (<total> MB)` progress block on stderr (two-row pip/uv-style block with
+bar, `written/total MB`, speed and elapsed, same display as `imc mods download`; `--no-progress` /
+`IMC_NO_PROGRESS=1` disables it). v0.2.3 publishes no macOS
 or arm64 build: those platforms get a clear error and must
 supply the binary at that fixed path (UnrealPak is Windows-only too). When repak is already
 installed, `setup repak` now prints the installed `repak --version` next to the pinned release (no
@@ -390,10 +391,10 @@ rejects `.EXMODZ` by extension, so that rung could never handle the format that 
 - **`setup 7zip`** resolves a usable binary, else downloads the pinned release (**26.06**) into
   `sevenzip_dir`, unpacks it, verifies with `7z i` and records it. Windows unpack route: native `tar`
   lacks the LZMA codec (measured), so the standalone `7zr.exe` asset is the reliable route. Both the
-  archive and `7zr.exe` downloads show the shared live `Downloading 7-Zip <ver> ...` /
-  `Downloading 7-Zip 7zr.exe ...` TTY stderr progress line (also used by `setup repak`,
+  archive and `7zr.exe` downloads show the shared live `Downloading 7-Zip <ver>` /
+  `Downloading 7-Zip 7zr.exe` TTY stderr progress block (also used by `setup repak`,
   `setup unrealpak`, `setup opencode now` and `setup ue4ss now`/`--force` as
-  `Downloading UE4SS <ver> ...`).
+  `Downloading UE4SS <ver>`; bar/bytes/speed/elapsed, erased before real output).
   `find7zBinaryIn` prefers `x64/7za.exe`, excludes `7zr.exe` (cannot read zip), breaks ties by
   wanted-name order.
 
@@ -404,12 +405,14 @@ rejects `.EXMODZ` by extension, so that rung could never handle the format that 
   [testing](imc-testing.md#exit-codes).
 - **The output path is deterministic**: `<pak_output_dir>\<buildName>_P.pak`, or the explicit
   `--out` path; a merged pack also writes `<base>.md` alongside.
-- **`--json` emits ONE final document** (v0.1.109): `{ok, pak, deployed, week, mods[], warnings[],
-  modpack?}`. `deployed` is the copied game path or `null` without `--deploy`; `mods` lists the
-  resolved input names; `warnings` carries the stderr diagnostics; `modpack` is present for a merge
-  (`{mode, constituents[], patches?[], degraded[], unrecoverable[]}`). A failure still emits the same shape with
-  `ok:false`, `pak`/`deployed` `null` and an `error`, so a script reads the document instead of
-  inferring paths. Human progress and tool output go to stderr under `--json`.
+- **`--json` emits ONE streamed document**: `mods` rows (input mod name strings in final merge
+  order) inside `{"mods": [`, closing `ok`/`error` and a nested `summary`
+  `{pak, deployed, week, engine, modpack?, warnings}`. `deployed` is the copied game path or
+  `null` without `--deploy`; `warnings` carries stderr diagnostics; `modpack` is present for a
+  merge (`{mode, constituents[], patches?[], degraded[], unrecoverable[]}`). A failure closes the
+  open stream with `ok:false`, `error:["abort","PACK_FAILED","<msg>"]` and summary `{pak:null,
+  deployed:null, week, engine:null, modpack:null, warnings}`, exit `3`, so a script reads the
+  document instead of inferring paths. Human progress and tool output go to stderr under `--json`.
 - `--deploy` target = `icarus_content_mod_path` (relative to `icarus_content_path`), plus
   `w<week>` for a bare or numbered `--week`.
 

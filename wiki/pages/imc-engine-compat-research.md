@@ -8,7 +8,8 @@ as-of: 0.1.145
 
 # Engine-change research — trigger, baseline, phases
 
-This is the condensed rendition of the retired `TODOS_uasset_engine.md`. It keeps the
+This is the condensed rendition of the retired `TODOS_uasset_engine.md` (verbatim in
+2026-12-05-todos-uasset-engine). It keeps the
 evidence and the phase record greppable; the binding rules live in
 [UE5 asset backend](imc-ue5-asset-backend.md), [pack flow](imc-pack-flow.md#engine-and-pak-gate-01136),
 [pak-tool readiness](imc-pak-tool-readiness.md) and [convert assets](imc-convert-assets.md).
@@ -144,5 +145,5 @@ Still open after 3d: **delta-apply** onto the game's asset, a **UE5 `ActorTempla
 
 ## Source
 
-TODOS_uasset_engine.md — the verbatim retired
+2026-12-05-todos-uasset-engine — the verbatim retired
 research log (sections 0–10: commands, sources and measured values).
