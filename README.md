@@ -129,7 +129,8 @@ It creates merged mods compatible to [Jimk72/Icarus-Mod-Manager](https://github.
 - 🗹 --json for all setup commands
 - 🗹 **extensively** reworked `--json` surface: mostly same json shapes, and errors should not exit abruptly but finish the json output
 - 🗹 documented commands `--json` example output in [JSONOUTPUT.README.md](JSONOUTPUT.README.md)
-- ☐ optinal detailed deployment readme containing all mods readmes
+- 🗹 optinal detailed deployment readme containing all mods readmes
+- ☐ UE4SS packing and deploying (compatibility to Starlink at least)
 
 ▼ **future options**
 - ☐ a TUI
