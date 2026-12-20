@@ -412,14 +412,14 @@ shown; arrays become repeatable flags; `filters` becomes repeated `-f`.
 | `imc_data` | `data` | `fresh`, `json` |
 | `imc_game_updates` | `game updates` | `fresh`, `json` |
 | `imc_mods_list` | `mods [term]` | `term`, `description`, `readme`, `files`, `simple`, `filters`, `fresh`, `json` |
-| `imc_mods_download` | `mods download [mods...]` | `mods`, `out`, `simple`, `filters`, `json` |
+| `imc_mods_download` | `mods download [mods...]` | `mods`, `out`, `simple`, `nexusmodsAllowOpen`, `filters`, `json` |
 | `imc_mods_extract` | `mods extract [mods...]` | `mods`, `out`, `unpacker`, `force`, `simple`, `filters`, `json` |
-| `imc_mods_update` | `mods update [mods...]` | `mods`, `fresh`, `simple`, `names`, `filters`, `json` |
+| `imc_mods_update` | `mods update [mods...]` | `mods`, `fresh`, `simple`, `names`, `nexusmodsAllowOpen`, `filters`, `json` |
 | `imc_mods_meta` | `mods meta [mods...]` | `mods`, `force`, `fresh`, `filters`, `json` |
 | `imc_mods_pin` | `mods pin/unpin [mods...]` | `action`, `mods`, `permanent`, `json` |
 | `imc_unpack` | `unpack <mod>` | `mod` (required), `out`, `unpacker`, `filters`, `json` |
-| `imc_pack` | `<mods...>` (pack/merge) | `mods`, `out`, `deploy`, `week`, `data`, `modlist`, `force`, `forceUassets`, `forceReorder`, `mergeUassets`, `recoverable`, `recoverDataOnly`, `id`, `filters`, `json` |
-| `imc_pack_container` | `pack <mods...> --type <t>` (container, no `.pak`) | `mods` (required), `type` (required), `container`, `name`, `id`, `withData`, `out`, `week`, `modlist`, `force`, `forceUassets`, `forceReorder`, `mergeUassets`, `json` |
+| `imc_pack` | `<mods...>` (pack/merge) | `mods`, `out`, `deploy`, `week`, `data`, `modlist`, `force`, `forceUassets`, `forceReorder`, `mergeUassets`, `recoverable`, `recoverDataOnly`, `id`, `nexusmodsAllowOpen`, `filters`, `json` |
+| `imc_pack_container` | `pack <mods...> --type <t>` (container, no `.pak`) | `mods` (required), `type` (required), `container`, `name`, `id`, `withData`, `out`, `week`, `modlist`, `force`, `forceUassets`, `forceReorder`, `mergeUassets`, `nexusmodsAllowOpen`, `json` |
 | `imc_convert` | `convert <mod>` | `mod` (required), `week`, `depot`, `manifest`, `steamUser`, `fresh`, `format`, `diff`, `out`, `id`, `verify`, `force`, `json` |
 | `imc_setup` | `setup <target>` | `target` (required), `week`, `depot`, `now`, `latest`, `force`, `check`, `unregister`, `dryRun`, `json` |
 | `imc_update` | `update [version]` | `version`, `preRelease`, `json` |
@@ -430,19 +430,39 @@ Enum/format values:
 
 - `unpacker`: `"repak"` or `"unrealpak"`.
 - `format`: `"auto"` (default), `"patch"` or `"exmod"`.
-- `type` (`imc_pack_container`): `"exmod"`, `"mixed"`, `"minimal"`, `"none"`/`"false"` or `"patch"`
-  (required; content/layout).
-- `container` (`imc_pack_container`): `"exmodz"`, `"zip"`, `"patchzip"`, `"modpackz"`, `"patch7z"`,
-  `"modpack7z"` or `"7z"` (envelope only; default `exmod` → `exmodz`, `patch` → `patchzip`,
-  `none|minimal|mixed` → `modpackz`; 7z envelopes need 7-Zip).
+- `type` (`imc_pack_container`): `"exmod"`, `"mixed"`, `"minimal"`, `"none"`/`"false"`, `"patch"`
+  or `"bundle"` (required; content/layout).
+- `container` (`imc_pack_container`): `"exmodz"`, `"zip"`, `"patchzip"`, `"bundlezip"`,
+  `"modpackz"`, `"patch7z"`, `"modpack7z"` or `"7z"` (envelope only; default `exmod` → `exmodz`,
+  `patch` → `patchzip`, `none|minimal|mixed` → `modpackz`, `bundle` → `bundlezip`; `type: "bundle"`
+  and `container: "bundlezip"` pair only with each other; 7z envelopes need 7-Zip).
 - `diff` (`imc_convert`): `"auto"` (default), `"forward"` or `"2way"`.
 - `action`: `"pin"` (default) or `"unpin"`.
+- `nexusmodsAllowOpen` (`imc_mods_download` with `mods`, `imc_mods_update` with names or
+  `all`/`*`, and `imc_pack`/`imc_pack_container`): boolean, appends `--nexusmods-allow-open` when
+  true (omitted when false). Allows a visible, never-headless Chrome/Edge/Firefox window to capture
+  a free-account NexusMods Vortex / "Mod manager download" click (requires `nexusmods_apikey`;
+  Windows and Linux only; browser from config `nexusmods_browser=auto|chrome|edge|firefox`).
+  Without it such an item fails with an error naming `--nexusmods-allow-open`, other items continue
+  and the exit code is 1/2 (repack/pack exit 1). On `imc_pack`/`imc_pack_container` the automatic
+  online fallback for a missing mod still runs without the flag (premium/API-key downloads work);
+  the flag only allows the free-account browser click. `mods` operands accept `@file:<fid-or-glob>`
+  and `@type:<value>` selectors; repack/pack operands also accept `nexus://`/`nxm://` link operands
+  (a foreign-domain `nxm://` link errors without forwarding). The CLI rejects
+  `--nexusmods-allow-open` on the bare compare, the no-name download listing, bare `imc`,
+  `imc convert`, no-input `imc pack` and other commands.
 - `command` (`imc_ai_help_session`): `"help"` (default) or `"ai"`.
-- `setup.target`: `7zip`, `repak`, `unrealpak`, `uassetapi`, `data`, `specs`, `registry.json`,
-  `repos`, `mods`, `migrate`, `mergeoptions`, `imc-handler`, `opencode`, `duckcli`, `all`.
-- `now` (`imc_setup`): only valid with `target: "opencode"` (appends `now`; installs the pinned
-  internal OpenCode into `opencode_dir`, proves its local config is loaded, and runs the functional
-  check instead of printing instructions). `force: true` with `opencode` requires `now`.
+- `setup.target`: `7zip`, `repak`, `unrealpak`, `ue4ss`, `uassetapi`, `data`, `specs`, `registry.json`,
+  `repos`, `mods`, `migrate`, `mergeoptions`, `imc-handler`, `opencode`, `duckcli`, `wiki`, `all`.
+  `wiki` downloads the repo wiki into `<app_temp_dir>\wiki` for local help docs (reused unless
+  `force: true`; info-only inside `all`).
+- `now` (`imc_setup`): valid with `target: "opencode"` or `"ue4ss"` only (appends `now`; any other
+  target is refused). `opencode`: installs the pinned internal OpenCode into `opencode_dir`, proves
+  its local config is loaded, and runs the functional check instead of printing instructions (`force:
+  true` with `opencode` requires `now`). `ue4ss`: installs/repairs the pinned UE4SS 4.0.0 core
+  (`force: false`, so an unmanaged/partial v4 install is refused exit `3` unless `force: true` is
+  also given); `now` cannot be combined with `uninstall`. Without `now`, `setup ue4ss` only prints
+  status + help.
 - `latest` (`imc_setup`): only valid with `target: "opencode"` and `now: true` (appends `--latest`
   before `--force`; ignores the pin and installs the latest stable OpenCode release from GitHub,
   reusing an existing binary only when its version matches the latest tag); otherwise refused.
@@ -479,19 +499,30 @@ complete object.
 { "name": "imc_mods_list", "arguments": { "term": "/tesla/i", "description": true } }
 { "name": "imc_mods_list", "arguments": {} }
 { "name": "imc_mods_download", "arguments": { "mods": ["Teleporter"], "out": "temp/downloads" } }
+{ "name": "imc_mods_download", "arguments": { "mods": ["nexus://icarus/294@type:zip"], "nexusmodsAllowOpen": true } }
 { "name": "imc_mods_download", "arguments": { "mods": ["imc://download/IMC_Merged_Mod_P"] } }
 { "name": "imc_mods_download", "arguments": {} }
 { "name": "imc_mods_extract", "arguments": { "mods": ["Teleporter"], "unpacker": "repak" } }
 { "name": "imc_mods_extract", "arguments": {} }
 { "name": "imc_mods_update", "arguments": {} }
 { "name": "imc_mods_update", "arguments": { "names": true } }
-{ "name": "imc_mods_update", "arguments": { "mods": ["all"], "fresh": true, "names": true } }
+{ "name": "imc_mods_update", "arguments": { "mods": ["all"], "fresh": true } }
+{ "name": "imc_mods_update", "arguments": { "mods": ["all"], "nexusmodsAllowOpen": true } }
 { "name": "imc_mods_update", "arguments": { "mods": ["Teleporter"] } }
 { "name": "imc_mods_meta", "arguments": { "mods": ["Teleporter"], "force": true } }
 ```
 
 - An empty `mods` array on download/extract lists the local store instead of downloading.
-- `mods update` with no `mods` is the compare report; `["all"]` or `["*"]` downloads every update.
+- `mods update` with no `mods` is the compare report; `["all"]` or `["*"]` downloads every update
+  without printing the comparison list (`names` is bare-compare only).
+- `mods` entries accept `@file:<fid>` (exact Nexus file id), `@file:<glob>` (first current Nexus
+  filename match), `@type:<value>` (unique exact type/files-key/extension match). `nexusmodsAllowOpen`
+  is valid only with download names or update names/`all`/`*`; it can open a visible browser window
+  and therefore needs a person to log in and click Vortex / "Mod manager download".
+- Outputs: per-name success records for a browser-assisted download may add `browserOpened: true`
+  and `fileId`; `mods update all` JSON adds `summary.browserOpened: <n>` and
+  `summary.browserOpenedMods: [<names>]` only when non-zero; a needs-flag failure's `error` names
+  `--nexusmods-allow-open`.
 - `imc_mods_download` never prompts over MCP. A merged pack reports `mergedPack`,
   `deploySignals` and `deploySuggested` instead of asking. `week` falls back to a `w<n>` token in the
   downloaded archive name (`Icarus server modpack - w262.7z` → `"262"`) when the source entry has none.
@@ -519,11 +550,14 @@ complete object.
 { "name": "imc_pack", "arguments": { "mods": ["ModA"], "mergeUassets": true, "forceReorder": true } }
 { "name": "imc_pack", "arguments": { "mods": ["ModA", "ModB"], "recoverable": true, "out": "temp/repacked" } }
 { "name": "imc_pack", "arguments": { "mods": ["ModA", "ModB"], "recoverable": "patch", "out": "temp/repacked" } }
+{ "name": "imc_pack", "arguments": { "mods": ["nexus://icarus/294@type:zip"], "nexusmodsAllowOpen": true } }
 { "name": "imc_pack_container", "arguments": { "mods": ["ModA"], "type": "exmod" } }
+{ "name": "imc_pack_container", "arguments": { "mods": ["MissingMod"], "type": "exmod", "nexusmodsAllowOpen": true } }
 { "name": "imc_pack_container", "arguments": { "mods": ["ModA", "ModB"], "type": "mixed", "out": "temp/dist" } }
 { "name": "imc_pack_container", "arguments": { "mods": ["ModA"], "type": "patch", "name": "ModA w<week>" } }
 { "name": "imc_pack_container", "arguments": { "mods": ["ModA"], "type": "none", "withData": true } }
 { "name": "imc_pack_container", "arguments": { "mods": ["ModA"], "type": "exmod", "out": "temp/dist/ModA.EXMODZ" } }
+{ "name": "imc_pack_container", "arguments": { "mods": ["ModA", "ModB"], "type": "bundle" } }
 { "name": "imc_convert", "arguments": { "mod": "MyTableMod", "format": "exmod" } }
 { "name": "imc_convert", "arguments": { "mod": "MyTableMod" } }
 { "name": "imc_convert", "arguments": { "mod": "MyMixedMod", "format": "auto" } }
@@ -535,20 +569,43 @@ complete object.
 
 `imc_unpack` is the raw extraction path (inspect the original content); use `imc_mods_extract` for the
 mod-manager layout a pack/repack resolves.
-`imc_pack` with several mods is a merge; later mods win conflicts. `recoverable` takes
+`imc_pack` with several mods is a merge; later mods win conflicts. Both `imc_pack` and
+`imc_pack_container` share the repack resolver's automatic online fallback: a mod input that is not
+available locally (a true local miss; never ambiguity, a typed non-container path, a filter miss or
+a path-shaped token) is downloaded from the online repos, extracted and packed; unpinned
+constituents of a merged pack fall back the same way (pinned ones never download a different
+version). `nexus://`/`nxm://` link operands (with `@file:`/`@type:`) are accepted; a foreign-domain
+`nxm://` link errors and is never forwarded. `nexusmodsAllowOpen` only allows the free-account
+browser click; premium/API-key downloads work without it. `recoverable` takes
 `true` (auto: `exmod` when every constituent is rows-only, else `mixed`), `"false"`/`"none"`,
 `"minimal"`, `"exmod"`, `"mixed"`, or `"patch"` (explicit only: the merged pak plus a flat
 CrystalFerrai `.patch` set at the content root). `recoverDataOnly` is refused with
 `recoverable: "patch"`. `--edit` is not available over
-MCP. `imc_pack_container` is the container path (`imc pack <mods> --type <t>`): one merge, no `.pak`,
-no deploy, no pak tool. `type` is required and never auto; `container` picks only the envelope
-(any token with any type; default per type; 7z envelopes require 7-Zip or exit `3`). `out` ending in
-`\` or `/` is a directory (gets `<name><container-ext>`); any other `out` is a file kept verbatim
-(container ext appended only when the basename has none; a disagreeing ext warns in `warnings[]`);
-`withData` adds the merged `data/**/*.json` dumps. A table the type cannot express fails the call
-with exit `3` unless `withData` ships the dump. Result data: `{ok, type, name, container,
-containerType, ext, entries, bytes, withData, week, mods[], delta, warnings[]}` where
-`containerType` is the selected container token and `ext` is the actual output extension. `imc_convert` takes exactly one mod; `week` and `depot` are mutually exclusive, `depot` takes a
+MCP. `imc_pack_container` is the container path (`imc pack <mods> --type <t>`): one merge (or, for
+`type: "bundle"`, no merge: numbered per-mod archives + root UE4SS folders + `.bundle.json`), no
+`.pak`, no deploy, no pak tool. `type` is required and never auto; `container` picks only the
+envelope (any token with any normal type, `bundle` ↔ `bundlezip` only; default per type; 7z
+envelopes require 7-Zip or exit `3`). `out` ending in `\` or `/` is a directory (gets
+`<name><container-ext>`); any other `out` is a file kept verbatim (container ext appended only when
+the basename has none; a disagreeing ext warns in `warnings[]`); `withData` adds the merged
+`data/**/*.json` dumps. UE4SS component folders of any input ship at root `ue4ss/<Name>/` (normal
+containers) or root `<Name>/` (bundle), never inside `Paks/`, `_imc/` or the EXMOD spec; differing
+same-name folders keep the first in rank order and are listed in `conflicts`. A folder that directly
+contains `Scripts/*.lua` and/or `dlls/*.dll` is a root component (zero payload, no `.EXMOD`
+synthesis, the whole folder ships as the component; `data`/`_imc`/`ue4ss`/`ue4ss mods`/loader
+folder/framework mod names excluded). A table the type
+cannot express fails the call with exit `3` unless `withData` ships the dump; a bundle with no
+archive or component exits `3`. Result data is the streamed document `{mods, ok, error,
+summary}` where each `mods` row is an object `{ok, error, name, dir, originInput, sourcePakPath?}`
+and `summary` is `{type, name, container, containerType, ext, entries, bytes, withData,
+week, delta, ue4ss[], total, conflicts?, warnings[]}`;
+`containerType` is the selected container token and `ext` is the actual output extension; `ue4ss` is
+`[{name, kind, folder, entries}]`; `total` is the input count; bundles add
+`summary.bundle: {mods, file, archives}` and always include
+`summary.conflicts: []` with `delta: null`. A pack failure closes the stream with `ok:false`,
+`error: ["abort","PACK_FAILED", ...]`, `mods: []` and `summary.container: null` (with `summary.total`). `imc_mods_extract` routes `.bundle.zip` as an archive,
+normalizes UE4SS folders to `ue4ss/<Name>/`, writes `.imc-import.json`, and adds `ue4ss` to its
+per-name and summary JSON. `imc_convert` takes exactly one mod; `week` and `depot` are mutually exclusive, `depot` takes a
 listing number or a folder, and no base flag means the installed build. `--base` no longer exists.
 `format` is `auto` (default)/`patch`/`exmod`. `auto` decides the table half once: an
 EXMOD-expressible mod writes one `<mod>.EXMOD` per source (no `.patch`, no `mod.info`), otherwise the
@@ -576,8 +633,16 @@ table.
 { "name": "imc_setup", "arguments": { "target": "opencode", "now": true } }
 { "name": "imc_setup", "arguments": { "target": "opencode", "now": true, "latest": true } }
 { "name": "imc_setup", "arguments": { "target": "opencode", "now": true, "force": true } }
+{ "name": "imc_setup", "arguments": { "target": "wiki" } }
+{ "name": "imc_setup", "arguments": { "target": "wiki", "force": true } }
 { "name": "imc_setup", "arguments": { "target": "imc-handler", "dryRun": true } }
 { "name": "imc_setup", "arguments": { "target": "imc-handler", "unregister": true } }
+{ "name": "imc_setup", "arguments": { "target": "ue4ss" } }
+{ "name": "imc_setup", "arguments": { "target": "ue4ss", "now": true } }
+{ "name": "imc_setup", "arguments": { "target": "ue4ss", "now": true, "force": true } }
+{ "name": "imc_setup", "arguments": { "target": "ue4ss", "force": true } }
+{ "name": "imc_setup", "arguments": { "target": "ue4ss", "uninstall": true } }
+{ "name": "imc_setup", "arguments": { "target": "ue4ss", "force": true, "uninstall": true } }
 { "name": "imc_update", "arguments": {} }
 { "name": "imc_update", "arguments": { "version": "latest", "preRelease": true } }
 { "name": "imc_ai_help_session", "arguments": { "command": "help" } }
@@ -588,11 +653,25 @@ table.
 
 - `week` / `depot` are `setup data` only (a bare `week` is refused): unpack a stored depot's tables
   into `game_data_dir`; `week` and `depot` are mutually exclusive.
-- `force` is accepted only by `setup data`, `setup all` and `setup repak`; other targets reject it.
-  For `setup data`/`all` it always re-extracts the complete game data. An explicit `setup data`
+- `imc_setup` JSON is the streamed `steps` document: each row is `{ok, error, name, details}` (with
+  `details` = the string list of human lines logged while that step ran), and the closing `summary`
+  carries `target`, `total` (number of step rows), `warnings` and target-specific extras (`engine`
+  on `setup all`).
+- `force` is accepted only by `setup data`, `setup all`, `setup repak`, `setup wiki`, `setup ue4ss` and
+  `setup opencode now`; other targets reject it. For `setup data`/`all` it always re-extracts the
+  complete game data. An explicit `setup data`
   without `force` also leaves a full dump (a current dump is reused; a direct-mode marker is not
-  data), while `setup all` stays marker-only in direct mode.
+  data), while `setup all` stays marker-only in direct mode. `setup wiki` reuses an existing local
+  wiki unless `force: true` refreshes it. For `setup ue4ss`, `force: true` (with or without `now`)
+  installs/reinstalls/repairs the pinned UE4SS 4.0.0 core and replaces an unmanaged/partial v4
+  install after a backup; with `uninstall: true` it also removes an unmanaged/partial v4 install.
+  `force: true` alone (without `now`) is the original install mode; `now: true` alone
+  installs/repairs with `force: false` and refuses unmanaged/partial files exit `3`.
 - `check` is `setup repak` only (read-only; do not combine with `force`).
+- `uninstall` is `setup ue4ss` only: remove the IMC-managed UE4SS v4 core (backup first, `dwmapi.dll`
+  first, user mods and player-modified settings kept; unmanaged/partial needs `force: true` too) and
+  cannot be combined with `now` (refused). Direct `setup ue4ss` JSON is its own
+  `COMMANDS.README.md` § setup for the fields and exit codes `0`/`1`/`3`.
 - `unregister` / `dryRun` are `setup imc-handler` only.
 - `imc_update` with no `version` lists releases. A source run reports instead of replacing itself.
 - `imc_ai_help_session` adds `--no-wait` unless `prompts: true` (it never waits and never launches
@@ -642,8 +721,10 @@ the child and appends `[timed out after <n> ms]` to stderr. Refused with a tool 
   `3` setup/pack failure).
 - `structuredContent.command` — the child argv, including any server-wide `--config <overlay>`
   appended **last**. Useful for reproducing the call in a terminal.
-- `structuredContent.data` — present when stdout parses as JSON. NDJSON stdout (e.g. named
-  `mods download/update`) becomes an **array**; a single document stays an object.
+- `structuredContent.data` - present when stdout parses as JSON. Whole-document stdout (including
+  the streamed `{"mods": [...]}` / `{"deployed": [...]}` / `{"targets": [...]}` /
+  `{"steps": [...]}` documents) becomes one **object**; a legacy NDJSON stdout (if any
+  remains) still falls back to an **array** of its lines.
 - `structuredContent.stdout` / `stderr` — present instead of `data` when stdout is not JSON.
 - `isError` — mirrors a non-zero CLI exit. It does **not** mean the HTTP/JSON-RPC layer failed.
 
@@ -923,7 +1004,8 @@ Handling tips:
 - `res.status === 202` means the message was a notification; there is no JSON body.
 - A tool-level failure is `msg.result.isError === true`, not an HTTP error.
 - A JSON-RPC failure is `msg.error`; an unknown tool is `-32602`.
-- `data` may be an array (NDJSON commands) or absent (non-JSON output goes to `stdout`/`stderr`).
+- `data` is normally an object (the parsed CLI stdout document) or absent (non-JSON output goes to
+  `stdout`/`stderr`); it is only an array if a legacy NDJSON stdout was parsed by the fallback.
 - Do not retry a mutating tool automatically; `imc_mods_download`, `imc_pack`, `imc_pack_container`
   and `imc_setup` change files.
 
@@ -1033,7 +1115,9 @@ downloads, game updates and self-update. Documented so a client author can repro
 `imc` reports. Treat them as read-only and respect each service's terms and rate limits.
 
 Common headers used by `imc`: `User-Agent: icarus-mod-cli`; `Accept: application/vnd.github+json`
-on `api.github.com`; `Accept: application/json` on NexusMods.
+on `api.github.com`; `Accept: application/json` plus `Application-Name: icarus-mod-cli` and
+`Application-Version: <package.json version>` on NexusMods requests (name stable across versions,
+version is the current release, as the Nexus API documentation requires).
 
 ### 10.1 Repo registry (Firestore, gist, readme)
 
@@ -1148,12 +1232,14 @@ declaring `file://` references is rejected (a remote repo cannot point at local 
 
 ### 10.3 NexusMods (GraphQL v2 + v1 download link)
 
-Discovery is anonymous; only the download link needs a key.
+Discovery (search/metadata/file list) is anonymous; every download link needs an API key.
 
 ```text
 POST https://api.nexusmods.com/v2/graphql
 Accept: application/json
 Content-Type: application/json
+Application-Name: icarus-mod-cli
+Application-Version: <package.json version>
 ```
 
 Body: `{ "query": "<query>", "variables": { ... } }`.
@@ -1197,23 +1283,73 @@ Full description for `--readme`:
 HTTP `200` with a non-empty `errors[]` is a GraphQL failure, not a success. If the data is missing,
 treat it as a failure too.
 
-Download link (v1, key required):
+Download link (v1, API key always required - free accounts included):
 
 ```text
 GET https://api.nexusmods.com/v1/games/<domain>/mods/<modId>/files/<fileId>/download_link.json
-apikey: <IMC_NEXUS_API_KEY or credentials.json nexus.apiKey>
+Accept: application/json
+Application-Name: icarus-mod-cli
+Application-Version: <package.json version>
+apikey: <config nexusmods_apikey | env IMC_NEXUSMODS_APIKEY | legacy env IMC_NEXUS_API_KEY | credentials.json>
 ```
 
-A website-minted `nxm://` link can instead pass `?key=<key>&expires=<expires>` (one-time
-credentials; never store or log them). Response is a URL list:
+Key precedence: env `IMC_NEXUSMODS_APIKEY` > config `nexusmods_apikey` > legacy env
+`IMC_NEXUS_API_KEY` > `<app dir>/credentials.json` (`nexus.apiKey`, then flat `nexus_api_key`).
+Without a key `imc` stops before any request and prints a free-key hint
+(`https://www.nexusmods.com/settings/api-keys`). `imc setup nxm-handler <token>` writes the trimmed
+key to config `nexusmods_apikey` (the API key is never backed up); `--unregister` clears the key
+and restores any saved previous handler registration from `<app_temp_dir>/nxm_handler_restore.json`.
+When that saved previous handler is Windows `Vortex.exe`, registration also disables Vortex's own
+NXM handling (`Vortex.exe --get settings.downloads`, then
+`Vortex.exe --set settings.nexus.associateNXM=false`, or `settings.downloads.handleProtocol=false`
+when the probe reports that key) so Vortex does not re-register itself on start; `--unregister` re-enables it with
+`true` after restoring the handler.
+An `nxm://` operand that is not an Icarus link (any domain other than `icarus`: another NexusMods
+game domain or a foreign host) makes no Nexus request at all: `mods download` forwards the raw URI to that saved previous
+handler and reports a forwarded success/failure (`forwarded` row/summary, keys
+`NXM_FORWARD_NO_HANDLER`/`NXM_FORWARD_INVALID_CACHE`/`NXM_FORWARD_FAILED`).
+
+A website-minted `nxm://` link can **additionally** pass `?key=<key>&expires=<expires>` (one-time
+credentials; never store or log them). The pair authorizes a free-account download but does not
+replace the `apikey` header. Response is a URL list:
 
 ```json
 [{ "URI": "https://.../download?..." }]
 ```
 
-or `{ "urls": [ ... ] }`. Status handling: `401` bad key, `403` free account (use the website's
-"Mod manager download" or import manually), `410` expired link, `429` rate limit. API keys are
-never printed in `imc` output.
+or `{ "urls": [ ... ] }`. The `URI` host/path is an opaque CDN token (often a bare UUID with no
+archive extension), so `imc` does not use its basename as the saved name: a recognized archive suffix
+in the URL is kept; otherwise the saved filename comes from the download response
+`Content-Disposition` filename, else the anonymous `modFiles` metadata (`name` +
+`detectedFileExtension`), else the entry display name, always with a canonical
+`.7z`/`.zip`/`.pak`/`.EXMOD` extension (archive magic sniffed as a last resort). Status handling: `401` JSON `message` classifies missing authentication
+("Please provide an authentication method") vs invalid key ("Please provide a valid API Key") vs a
+rejected/expired nxm pair; `403` free account / premium gate (use the website's "Mod manager
+download" or import manually), `410` expired link, `429` rate limit. Raw response bodies and API
+keys are never printed in `imc` output or error messages.
+
+**Free-account `403` and the browser capture (`--nexusmods-allow-open` / `-n`)**: a `403` without
+an nxm pair marks the result `browserFallback` (plus `manualDownload`); only the online `mods
+download <mod> ...` / `mods update <mod> ...`/`all`/`*` forms and repack/pack with inputs
+(`imc <mod> ...`, `imc pack ...`) accept the flag. With it, `imc`
+opens a visible (never headless) Chrome/Edge (CDP) or Firefox (WebDriver BiDi) window user-data
+profile under `<app_temp_dir>/nexus_browser/<browser>/profile`, loads
+`https://www.nexusmods.com/<domain>/mods/<modId>` (or `?tab=files&file_id=<fid>&nmm=1` for a known
+or selected file, `?tab=files&nmm=1` for a multi-file mod with no selector), and watches the page
+for the nxm link the site mints when the user clicks Vortex / "Mod manager download" (an in-page
+fetch/XHR capture, a DOM link capture, and the CDP/BiDi download/request events; the OS `nxm://`
+handler is never launched). The captured `nxm://<domain>/mods/<modId>/files/<fileId>?key=&expires=`
+must match the mod and (when selected) the expected file; `imc` then closes the browser, retries
+the same `download_link.json` call once with the pair, and never prints or stores the raw pair.
+Closing the window without a matching click, a missing browser, an unsupported platform (macOS),
+or a capture failure fails that item; other items continue and the exit code follows the usual
+`1`/`2` rules. Without the flag a `browserFallback` failure is reported with an error naming
+`--nexusmods-allow-open` and no browser is launched. The API key is checked before any browser
+opens. `@file:<glob>` selects the first current `modFiles` row (`category` not
+`ARCHIVED`/`OLD_VERSION`) whose name matches the case-insensitive `*` glob; `@type:<value>`
+requires a unique current file extension match. Sidecars remember `nexusFileId`/`nexusFileName`
+and, for glob/type selections, `nexusFileGlob`/`nexusFileType`, which `mods update all`
+re-resolves against the new file list.
 
 ### 10.4 SteamCMD game updates
 
@@ -1270,14 +1406,19 @@ with `IMC_UPDATE_API` (default `https://api.github.com`).
 | 7-Zip 26.06 (Linux x64, arm64, x86, arm) | `.../26.06/7z2606-linux-x64.tar.xz`, `.../7z2606-linux-arm64.tar.xz`, `.../7z2606-linux-x86.tar.xz`, `.../7z2606-linux-arm.tar.xz` |
 | 7-Zip 26.06 (macOS arm64, x64) | `.../26.06/7z2606-mac.tar.xz`, `.../7z2606-mac-x64.tar.xz` |
 | UnrealPak | `https://github.com/Jimk72/Icarus_Software/raw/main/UnrealPak.zip` |
+| UE4SS v4.0.0 (Windows x64) | `https://github.com/UE4SS-RE/RE-UE4SS/releases/download/v4.0.0/UE4SS_v4.0.0.zip` (size 8,758,673 B, SHA-256 `251AD0D1381A241750E036F5918CBF2B5D7EC58EBC608CB2DD09D459D0C81E45`) |
 
 `setup repak` and `setup 7zip` download the pinned asset for the current OS/arch into the app temp
-folder. repak v0.2.3 publishes nothing for macOS or arm64, so those platforms fall back to UnrealPak
-or report the unsupported target. `setup repak`, `setup 7zip`, `setup opencode now` and
-`setup unrealpak` stream to disk and show the same live
-`Downloading <tool> ... <MB> / <MB> (<pct>%)` stderr activity line as `imc mods download` on an
-interactive TTY (`--no-progress` / `IMC_NO_PROGRESS=1` turns it off; piped and `--json` runs never
-show it).
+folder. `setup ue4ss now` / `setup ue4ss --force` downloads the pinned `UE4SS_v4.0.0.zip` from the
+official GitHub release into the app temp folder and verifies its pinned size and SHA-256 before
+staging.
+repak v0.2.3 publishes nothing for macOS or arm64, so those platforms fall back to UnrealPak
+or report the unsupported target. `setup repak`, `setup 7zip`, `setup opencode now`,
+`setup unrealpak` and `setup ue4ss now`/`--force` stream to disk and show the same live
+`Downloading <tool> (<total> MB)` stderr progress block as `imc mods download` on an
+interactive TTY (stdin, stdout and stderr all real non-dumb terminals, not `--json`; a two-row pip/uv-style bar with `written/total MB`, speed and elapsed;
+`Downloading UE4SS <ver>` for `setup ue4ss`; `--no-progress` /
+`IMC_NO_PROGRESS=1` turns it off; piped, redirected, non-TTY-stdin and `--json` runs never show it).
 
 ### 10.7 `imc://` protocol handler (local, not HTTP)
 
@@ -1306,7 +1447,11 @@ prints the exact plan and changes nothing; `--unregister` removes only imc's own
 
 When the invocation carried an `imc://` operand, the command keeps its console open after finishing
 (`Press any key to close this window...`) so the download lines and the merged-pack deploy offer stay
-readable. `--json` runs and non-TTY stdin/stdout never wait.
+readable, and (non-`--json`) ends with one blank line then a green `Downloaded mods: <operand>` or red
+error line. A forwarded-only non-Icarus `nxm://` run prints only its `Forwarded to previous nxm://
+handler: <operand>` line and auto-closes its console window after `nxm_forward_timeout` (`"mm:ss"`,
+default `"00:04"`) with a `Closing in mm:ss...` countdown. `--json` runs and non-TTY stdin/stdout
+never wait.
 
 ---
 
