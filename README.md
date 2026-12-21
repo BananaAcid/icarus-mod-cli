@@ -136,6 +136,7 @@ It creates merged mods compatible to [Jimk72/Icarus-Mod-Manager](https://github.
 - ☐ UE4SS containing mods -> packing and deploying (compatibility to Starlink at least)
 - ☐ Cleanup Backlog / duplicate code removals
 - 🗹 --help output cleanup / part 2
+- ☐ integrated 7zip variant (no download/no searching needed anymore)
 
 ▼ **future options**
 - ☐ a TUI
