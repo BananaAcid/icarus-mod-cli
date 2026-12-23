@@ -134,6 +134,7 @@ It creates merged mods compatible to [Jimk72/Icarus-Mod-Manager](https://github.
 ▼ **> 0.2.231** *WiP*
 <br>Highlight: **UE4SS, NexusMods auth, --json output**
 - ☐ UE4SS containing mods -> packing and deploying (compatibility to Starlink at least)
+     - 🗹 UE$SS folder structure in packed mods finalized
      - ☐ UE4SS installation on demand
      - ☐ UE4SS version handling & updating
 - ☐ Cleanup Backlog / duplicate code removals
