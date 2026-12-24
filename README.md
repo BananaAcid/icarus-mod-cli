@@ -40,6 +40,7 @@ It creates merged mods compatible to [Jimk72/Icarus-Mod-Manager](https://github.
 - supports Win10+/Server 2019+, Linux
   - MacOS not planned. It is technically possible, but gatekeeper is a hassle and way larger binary.
 - single binary
+- uses Rust libraries
 
 > [!IMPORTANT]
 > During dev, code is not yet released and not all features are stable (version < 1.0.0)
