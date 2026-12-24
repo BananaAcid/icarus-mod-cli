@@ -142,7 +142,7 @@ It creates merged mods compatible to [Jimk72/Icarus-Mod-Manager](https://github.
      - `jkimm|cfimm|slimm|imcmm` (aliases `exmod`, `patch`, `bundle`, `modpack`)
           - JimiK Icarus Mod Manager, CrystalFerrai Icarus Mod Manager, StarLink Mod Manager, Icarus-Mod-Cli Mod Manager
 - 🗹 --help output cleanup / part 2
-- ☐ --help output cleanup / part 3 (restructure/unify display of defaults and enums)
+- 🗹 --help output cleanup / part 3 (restructure/unify display of defaults and enums)
 - 🗹 --help supports showing only help for specific part: `imc --help [<command|--option>]` to just spit out the usage and options line from help (or multiline) regarding the command
 - ☐ Cleanup Backlog / duplicate code removals
 - 🗹 integrated 7zip variant, for several times faster packing speed, use `imc setup 7zip`
