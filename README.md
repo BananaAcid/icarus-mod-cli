@@ -146,6 +146,7 @@ It creates merged mods compatible to [Jimk72/Icarus-Mod-Manager](https://github.
 - 🗹 --help supports showing only help for specific part: `imc --help [<command|--option>]` to just spit out the usage and options line from help (or multiline) regarding the command
 - ☐ Cleanup Backlog / duplicate code removals
 - 🗹 integrated 7zip variant, for several times faster packing speed, use `imc setup 7zip`
+- 🗹 auto complete shell scripts installation (completes commands, subcommands, fixed values, --options)
 
 ▼ **future options**
 - ☐ a TUI
