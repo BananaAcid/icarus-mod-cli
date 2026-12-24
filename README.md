@@ -143,6 +143,7 @@ It creates merged mods compatible to [Jimk72/Icarus-Mod-Manager](https://github.
           - JimiK Icarus Mod Manager, CrystalFerrai Icarus Mod Manager, StarLink Mod Manager, Icarus-Mod-Cli Mod Manager
 - 🗹 --help output cleanup / part 2
 - ☐ --help output cleanup / part 3 (restructure/unify display of defaults and enums)
+- ☐ --help supports showing only help for specific part: `imc --help [<command|--option>]` to just spit out the usage and options line from help (or multiline) regarding the command
 - ☐ integrated 7zip variant (no download/no local searching/no OS specific needed anymore)
 
 ▼ **future options**
