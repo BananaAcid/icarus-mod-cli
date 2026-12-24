@@ -139,6 +139,7 @@ It creates merged mods compatible to [Jimk72/Icarus-Mod-Manager](https://github.
      - ☐ UE4SS version handling & updating
 - ☐ Cleanup Backlog / duplicate code removals
 - 🗹 --help output cleanup / part 2
+- ☐ --help output cleanup / part 3 (restructure/unify display of defaults and enums)
 - ☐ integrated 7zip variant (no download/no local searching/no OS specific needed anymore)
 
 ▼ **future options**
