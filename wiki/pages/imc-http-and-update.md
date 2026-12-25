@@ -1,9 +1,9 @@
 ---
 type: entity
 area: transport
-updated: 2026-12-19
-sources: [app-agents-md-2026-12-02, app-changelog-2026-12-02]
-as-of: 0.2.211
+updated: 2026-12-24
+sources: [app-agents-md-2026-12-02, app-changelog-2026-12-02, 2026-12-23-todos-ue4ss-rework]
+as-of: 0.2.233
 ---
 
 # HTTP transport and self-update
@@ -47,7 +47,7 @@ never renamed into place.
 + a complete body; the temp is cleaned on every failure path. Its optional 4th argument
 `onProgress(written, total)` reports bytes for an interactive-TTY activity block. The repo downloads,
 the setup installers (`setup opencode now`, `setup 7zip`, `setup repak`, `setup unrealpak`,
-`setup ue4ss now`/`--force`), `imc update` downloads and `setup wiki` pass the shared
+`setup ue4ss` without `now`), `imc update` downloads and `setup wiki` pass the shared
 `liveDownloadProgress(what)` from `app/core/cli_output.ts` (`Downloading <what> (<total> MB)` over
 a 30-cell `━`/`─` bar with `written/total MB`, `speed MB/s`, `elapsed h:mm:ss`, 250 ms throttle;
 colored through the shared color gate on stderr, erased with cursor-up/erase-line before real

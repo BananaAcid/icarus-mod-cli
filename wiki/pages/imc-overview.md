@@ -1,9 +1,9 @@
 ---
 type: entity
 area: overview
-updated: 2026-12-19
-sources: [app-agents-md-2026-12-02, app-codemap-2026-12-02, app-changelog-2026-12-02]
-as-of: 0.2.227
+updated: 2026-12-24
+sources: [app-agents-md-2026-12-02, app-codemap-2026-12-02, app-changelog-2026-12-02, 2026-12-23-todos-ue4ss-rework]
+as-of: 0.2.236
 ---
 
 # imc — Icarus mod-manager CLI
@@ -42,12 +42,14 @@ Do not trust `node --check` on `.ts` — it reported success on files Bun refuse
 | Surface | Purpose |
 | --- | --- |
 | `imc <mod> ... [--edit] [--deploy] [--week]` | pack/merge flow (the default command) |
-| `imc deploy [<mod> ...] [--target [<target>] ...]` | upload/copy already-built `.pak`s without repacking (see [deploy](imc-deploy.md)) |
+| `imc deploy [<mod> ...] [--target [<target>] ...]` | upload/copy already-built `.pak`s without repacking (or with `--verbatim` one already packed file byte-for-byte; see [deploy](imc-deploy.md)) |
 | `imc mods list\|search\|download\|extract\|update\|meta` | registry browsing and the local mod store |
 | `imc convert <mod>` | derive CrystalFerrai `.patch` / `.EXMOD` from a mod's whole table dumps or cooked assets |
-| `imc setup <step>` | environment setup (imc-handler, 7zip, repak, data, specs, registry, repos, mods, migrate, mergeoptions, ue4ss); `setup opencode` reports the external + local internal installs/versions, marks the one in use, and prints the short `Then set it up:` steps when found or full instructions/install hints when missing; `setup duckcli` prints instructions only (`setup opencode now [--latest]` installs the pinned/latest internal OpenCode copy); `setup wiki [--force]` downloads the repo `wiki/` into `<app_temp_dir>/wiki` (info-only at the end of `setup all`); `setup imc-handler` registers `imc://` (see [url handler](imc-url-handler.md)); `setup nxm-handler` is the opt-in `nxm://` handler (never run by `setup all`, which only reports what it is good for and how to install it; see the same page); `setup ue4ss [now] [--force] [--uninstall]` status/`now` install-repair/bare `--force` install/uninstall of the pinned UE4SS 4.0.0 core in the v4 layout (see [UE4SS support](imc-ue4ss-support.md)) |
+| `imc setup <step>` | environment setup (imc-handler, 7zip, repak, data, specs, registry, repos, mods, migrate, mergeoptions, ue4ss); `setup opencode` reports the external + local internal installs/versions, marks the one in use, and prints the short `Then set it up:` steps when found or full instructions/install hints when missing; `setup duckcli` prints fallback info/instructions only; `setup rclone` does the same for the recommended upload helper, `setup opencode now [--latest]` installs the pinned/latest internal OpenCode copy, and `setup rclone now` downloads the pinned rclone `v1.76.1` into `rclone_dir` (`imc deploy` then uses a PATH rclone first, then that cached copy); `setup wiki [--force]` downloads the repo `wiki/` into `<app_temp_dir>/wiki` (info-only at the end of `setup all`); `setup imc-handler` registers `imc://` (see [url handler](imc-url-handler.md)); `setup nxm-handler` is the opt-in `nxm://` handler (never run by `setup all`, which only reports what it is good for and how to install it; see the same page); `setup ue4ss [latest|<version>] [--pin|--unpin] [--force] [--uninstall] [--json]` status/install a
+version/`--pin`/`--unpin`/`--force`/`--uninstall` of the UE4SS core from the dynamic release catalog
+(built-in verified 4.0.0 offline fallback; see [UE4SS support](imc-ue4ss-support.md)) |
 | `imc help` \| `imc ai` | **AI help session** (not the CLI help): path-aware prompt + pause, `e` launches a configured AI |
-| `imc --help` / `-h` / `-?` | the **CLI help** — the one-screen command reference |
+| `imc --help [<command\|--option>]` / `-h` / `-?` | the **CLI help** - the one-screen command reference, or only the matching entry block(s) when a topic is given (`--help=<topic>` is the same query) |
 | `imc unpack <pak>` | unpack a pak |
 | `imc data`, `imc week` | game-data cache listing / current content week |
 | `imc status` | offline "needs repack / needs deploy" verdict for the weekly loop |
@@ -58,6 +60,19 @@ Do not trust `node --check` on `.ts` — it reported success on files Bun refuse
 The AI help session is deliberately separate from the CLI help: `imc --help` prints the command
 reference and exits, while `imc help` writes a prompt and pauses (see
 [AI help session](imc-help-session.md)).
+
+**Filtered help:** `imc --help <command|--option>` (or `--help=<topic>`) prints only the matching
+help block(s) built by `showUsage()` - no topic and `--help --config <overlay>` stay the full screen
+(golden byte-identical). Command queries match the leading literal command words of `Usage:` entries
+as a prefix (`pack`, `setup`, `setup ue4ss`, `mods download`; an optional leading binName is
+ignored; `repack` selects the bare `imc <mod> ...` block); every matched entry keeps its
+continuation lines. Option queries (leading `-`, e.g. `--force`, `-f`, `--json`) match flag tokens
+in the `Options:` flag column and the `Filters` block, returning all matching blocks in screen order
+with one blank line between non-adjacent entries (adjacent entries stay contiguous). Matching lives
+in the pure `app/core/help_filter.ts` (`filterHelpLines()`); output still goes through `logHelp()`
+so the color gate is unchanged. An unknown topic exits `1` with `Unknown help topic: <topic>` on
+stderr (with `--json`: `{ok:false, error:["abort","USAGE_INVALID","..."], summary:{}}`). MCP
+`imc_help` accepts the same topic as optional `topic`.
 
 Color is decided by ONE gate for every colored surface - the `--help` screen, the ` | ` listing
 rows, the `mods update` compare table and the pack/merge log lines: `NO_COLOR` (any value) disables it, `FORCE_COLOR` (any
@@ -92,7 +107,7 @@ listings/search) stream the domain list rows with `,` lines between them, then c
 (`repos`, `mods meta`, `mods pin`/`unpin`) nest totals under `summary`. An interactive-TTY
 progress display goes to stderr (`--no-progress` disables it; only when stdin, stdout and stderr
 are all non-dumb terminals and `--json` is off). Repo mod downloads, the `setup` installers (`opencode now`,
-`7zip`, `repak`, `unrealpak`, `ue4ss now`/`--force`), `imc update` and `setup wiki` show a two-row
+`rclone now`, `7zip`, `repak`, `unrealpak`, `ue4ss now`/`--force`), `imc update` and `setup wiki` show a two-row
 pip/uv-style block - `Downloading <what> (<total> MB)` over a colored bar with
 `written/total MB`, `speed MB/s` and `elapsed h:mm:ss` - erased before real output; format/gating
 rules live on [testing](imc-testing.md#output-stream-convention). The full flag/value/default

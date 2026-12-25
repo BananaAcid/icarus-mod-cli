@@ -1,9 +1,9 @@
 ---
 type: entity
 area: pack
-updated: 2026-12-19
-sources: [app-agents-md-2026-12-02, app-changelog-2026-12-02, 2026-12-06-todos-repackability, 2026-12-18-todos-ue4ss]
-as-of: 0.2.219
+updated: 2026-12-24
+sources: [app-agents-md-2026-12-02, app-changelog-2026-12-02, 2026-12-06-todos-repackability, 2026-12-18-todos-ue4ss, 2026-12-23-todos-ue4ss-rework, 2026-12-24-user-distribution-pack-note]
+as-of: 0.2.237
 ---
 
 # Pack flow, naming, modbundles and extraction
@@ -23,14 +23,17 @@ serializes the finished tree into one of the eight containers (`.EXMODZ`/`.zip`/
 `.bundle.zip`/`.MODPACKZ`/`.patch.7z`/`.MODPACK7z`/`.7z`, chosen by envelope-only `--container`;
 defaults `.EXMODZ`/`.MODPACKZ`/`.patch.zip`/`.bundle.zip`), stopping before the response file, the
 pak backend, the merged `.md` and `--deploy`. `--type bundle` is the exception to "same merge": it
-skips the cross-mod merge and emits one numbered per-mod archive plus root UE4SS folders and
-`.bundle.json`. No pak tool is required (the engine gate still runs), and the `--recoverable` mode
+skips the cross-mod merge and emits one numbered per-mod archive plus `ue4ss/Mods/<Name>/` folders
+and `.bundle.json`. No pak tool is required (the engine gate still runs), and the `--recoverable` mode
 names are reused as the type vocabulary but are never accepted as flags. Single-mod runs force the
 merged artifact set so the source spec/script never leaks into the container. Grammar, the per-type
 content matrix, the container matrix, identity/`--name`, `--with-data`, refusals and the JSON
 document live on [pack command](imc-pack-command.md); UE4SS components and bundles on
 [UE4SS assets](imc-ue4ss-assets.md). Every container is a first-class archive kind everywhere
-(`unpack`, `mods extract`, name resolution, deploy probing); 7z containers need 7-Zip.
+(`unpack`, `mods extract`, name resolution, deploy probing); since 0.2.233 7z containers try
+installed 7-Zip first with the embedded 7z wasm fallback and ZIP-shaped containers use
+`Bun.Archive` by default (`archive_backend="wasm"`); with `archive_backend="native"` 7-Zip is
+required ([archive backend](imc-archive-backend.md)).
 
 **`runPackFlow()` is the only merge implementation.** `pack` reuses the same resolve → payload →
 table → asset → gate helpers as a repack; its tail only consumes the finished tree. Extracting that
@@ -64,12 +67,11 @@ auto-update). `setup repak --check` is the read-only form (exit `0` match, `3` m
 pin. The two are separate runs: `--check` is read-only, so `--check --force` is refused (exit `1`).
 `--force` is accepted by `setup data`/`all`/`repak`/`wiki`/`ue4ss` and `setup opencode now` only
 (0.1.141; `uassetapi` dropped out in 0.1.145 when it became report-only; `opencode` gains it with
-`now` in 0.2.195; `ue4ss` in 0.2.205, where `now` installs/repairs with `force:false` and
-`now --force`/bare `--force` replace unmanaged/partial files); `--latest` is accepted by
-`setup opencode now` only (0.2.196); `--uninstall` is accepted by `setup ue4ss` only (0.2.205);
-`now` is accepted by `setup opencode` and `setup ue4ss` only (0.2.205 for `ue4ss`, refused on other
-targets and with `--uninstall`). Every other setup target has no `--force` switch and rejects it
-rather than ignoring it.
+`now` in 0.2.195; `ue4ss` in 0.2.205, where `--force` installs/replaces unmanaged/partial files);
+`--latest` is accepted by `setup opencode now` only (0.2.196); `--uninstall`, `--pin` and `--unpin`
+are accepted by `setup ue4ss` only (0.2.205, pin grammar 0.2.233); `now` is accepted by `setup opencode` and `setup rclone` only (`now` on `ue4ss` was removed in 0.2.233; `setup rclone now` downloads the pinned rclone release into `rclone_dir` and takes no `--force`/`--latest`). Every other setup target has no `--force`
+switch and rejects it rather than ignoring it. `--with-path` (alias `--withpath`) and `--with-ue4ss
+[<version>]` are accepted by `imc deploy` and `imc pack` only (0.2.233).
 
 ### Engine and pak gate (0.1.136)
 
@@ -129,15 +131,19 @@ The full design record (IMM ground truth, the 0.1.155 audit, decisions D1-D21 an
   `convert-report.md`/`.json` (imc's own diagnostics written beside a converted folder) are skipped
   too, so a converted folder's pak carries the patched tables (plus the build-level spec), not its
   metadata.
-- **UE4SS components are split out (0.2.206)**: `ue4ss/<Name>/`, `UE4SS Mods/<Name>/`,
-  `<...>/ue4ss/Mods/<Name>/` and detected component folders are excluded from the payload copy and
-  never enter the `.pak`. A plain repack carries them beside the build at
-  `<app_temp>/repack_build/<build>/ue4ss/<Name>/` (info line `UE4SS components carried (N): ... -
-  they are not inside the pak`); `--deploy` copies them and runs the core check. Container output
-  re-emits them per the pack layouts (`.modpack.json` `ue4ss` / `.bundle.json` / detector). Bundle
-  inputs attribute root components per child via `.bundle.json` (packing one extracted child
-  inherits only its attributed folders; unknown attribution warns and includes none). Details:
-  [UE4SS assets](imc-ue4ss-assets.md#repack).
+- **UE4SS components are split out (0.2.206; side carry `ue4ss/Mods/<Name>` 0.2.233)**:
+  `ue4ss/Mods/<Name>/` (canonical; old `ue4ss/<Name>/` and `UE4SS Mods/<Name>/` accepted on read)
+  and detected component folders are excluded from the payload copy and never enter the `.pak`;
+  `_ue4ss_install/` is never payload. A plain repack carries them beside the build at
+  `<app_temp>/repack_build/<build>/ue4ss/Mods/<Name>/` (info line `UE4SS components carried (N): ... -
+  they are not inside the pak`). `--deploy` copies them after auto-installing/updating the local
+  game core (`installUe4ssCore`, trigger `deploy-auto`; required version = config pin or `latest`;
+  failure skips the side components and logs `UE4SS core auto-install failed: <msg> - side components
+  were not deployed`) and components land in the `ModsFolderPath`
+  from `UE4SS-settings.ini` (else `<Win64>/ue4ss/Mods`). Container output re-emits them per the pack layouts (`.modpack.json`
+  `ue4ss`/`core` / `.bundle.json` / detector). Bundle inputs attribute root components per child
+  via `.bundle.json` (packing one extracted child inherits only its attributed folders; unknown
+  attribution warns and includes none). Details: [UE4SS assets](imc-ue4ss-assets.md#repack).
 
 ### Merged recipe (`.modpack.json`, P1 2026-12-06)
 
@@ -146,9 +152,10 @@ The full design record (IMM ground truth, the 0.1.155 audit, decisions D1-D21 an
   spec + script). The recipe is build metadata — never payload, never copied next to the pak, never
   deployed, and always regenerated from the build's actual sources (an input's recipe is read as
   that pak's recipe, then discarded). It is written regardless of `pack_modmeta`.
-- **UE4SS recipe key (0.2.206)**: a container that carries root `ue4ss/<Name>/` folders adds
-  `ue4ss: [{name, kind}]`; a container without components keeps the recipe unchanged. Extraction
-  canonicalizes these folders to `ue4ss/<Name>/` and writes `.imc-import.json`.
+- **UE4SS recipe key (0.2.206; canonical path 0.2.233)**: a container that carries
+  `ue4ss/Mods/<Name>/` folders adds `ue4ss: [{name, kind}]` (and `core` with `--with-ue4ss`); a
+  container without components keeps the recipe unchanged. Extraction canonicalizes these folders to
+  `ue4ss/Mods/<Name>/` and writes `.imc-import.json`; old `ue4ss/<Name>/` is accepted on read.
 - **Recorded per constituent** (`rank` order): `modName` (resolved extracted-folder basename, equal
   to `Mods[].ModName`), `displayName`, `fileName`, `modid` (CrystalFerrai `mod.info` id), `patched`,
   `version`, `week`, `specSha256`, `channels` (`EXMOD`/`LaanpScript`/`CrystalFerraiPatch`/`Payload`),
@@ -361,17 +368,22 @@ autoExtract get it.
   `*.pak` and `.modbundle.json`; a final build-tree sweep deletes stray `.pak` files before packing.
 - **Failure is fatal**: a corrupt embedded archive fails `extractModArchive`; it is never silently
   skipped as payload.
-- **UE4SS components (0.2.206)**: every extraction path detects components before flattening and
-  normalizes them to canonical `ue4ss/<Name>/` at the extracted root (`ue4ss/` is reserved and never
-  flattened/collapsed; `UE4SS Mods/` and `ue4ss/Mods/` buckets are stripped, bundle child `NN_`
-  prefixes are stripped while `.modbundle.json` keeps the real folder); buckets left empty are
-  removed; identical folders dedupe, differing ones warn first-wins and are listed in
-  `.imc-import.json`. Extraction is idempotent. Details: [UE4SS assets](imc-ue4ss-assets.md#extraction).
+- **UE4SS components (0.2.206; canonical `ue4ss/Mods/<Name>` 0.2.233)**: every extraction path
+  detects components before flattening and normalizes them to `ue4ss/Mods/<Name>/` at the extracted
+  root (`ue4ss/` is reserved and never flattened/collapsed; old `ue4ss/<Name>/` and `UE4SS Mods/`
+  buckets are accepted on read, bundle child `NN_` prefixes are stripped while `.modbundle.json`
+  keeps the real folder; `_ue4ss_install` is skipped); buckets left empty are removed; identical
+  folders dedupe, differing ones warn first-wins and are listed in `.imc-import.json`. Extraction
+  is idempotent. Details: [UE4SS assets](imc-ue4ss-assets.md#extraction).
 
 ## Archive extraction backends (v1.0.0.44 — NO PowerShell)
 
-`app/zip_tools.ts` owns ZIP-shaped extraction; `extractZip()` in `main.ts` is a thin config-aware
-wrapper.
+`app/zip_tools.ts` owns the native ZIP/7z extraction ladder; `extractZip()` in
+`app/platform/archives.ts` is the config-aware wrapper: since 0.2.233 it tries native 7-Zip first
+for 7z-shaped archives (embedded 7z wasm fallback) or `Bun.Archive` first for ZIP-shaped archives
+when `config.archive_backend="wasm"` and falls back to the ladder on failure/unsupported-codec
+errors; terminal password/CRC/corrupt errors are returned as-is
+([archive backend](imc-archive-backend.md)).
 
 **Root cause (w258_B)**: when the CLI ran under pwsh 7, spawned Windows PowerShell 5.1 inherited
 `PSModulePath` and resolved `Expand-Archive` to PS 7's module, whose overload does not exist on .NET
@@ -393,7 +405,8 @@ rejects `.EXMODZ` by extension, so that rung could never handle the format that 
   lacks the LZMA codec (measured), so the standalone `7zr.exe` asset is the reliable route. Both the
   archive and `7zr.exe` downloads show the shared live `Downloading 7-Zip <ver>` /
   `Downloading 7-Zip 7zr.exe` TTY stderr progress block (also used by `setup repak`,
-  `setup unrealpak`, `setup opencode now` and `setup ue4ss now`/`--force` as
+  `setup unrealpak`, `setup opencode now`, `setup rclone now` (`Downloading rclone v1.76.1`) and
+  `setup ue4ss` (0.2.233; no `now` there) as
   `Downloading UE4SS <ver>`; bar/bytes/speed/elapsed, erased before real output).
   `find7zBinaryIn` prefers `x64/7za.exe`, excludes `7zr.exe` (cannot read zip), breaks ties by
   wanted-name order.

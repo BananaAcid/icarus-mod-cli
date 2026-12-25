@@ -1,9 +1,9 @@
 ---
 type: entity
 area: config
-updated: 2026-12-19
-sources: [app-agents-md-2026-12-02, app-changelog-2026-12-02]
-as-of: 0.2.226
+updated: 2026-12-24
+sources: [app-agents-md-2026-12-02, app-changelog-2026-12-02, 2026-12-23-todos-ue4ss-rework]
+as-of: 0.2.237
 ---
 
 # Config store and caches
@@ -69,9 +69,10 @@ Every default in app code derives from `package.json` `config` - never a hardcod
   `app_temp_dir` resolved against the app dir, null/empty -> `<appdir>\.temp`; `infoCacheTimeoutMin`
   = `info_cache_timeout`, fallback 1440; `debug`), `core/config_keys.ts` (`DEFAULT_PAK_TOOL`,
   `NEXUSMODS_BROWSER_CHOICES`, `DEFAULT_NEXUSMODS_BROWSER`, `DEFAULT_ASSET_BACKEND`,
-  `DEFAULT_FORCE_RECOVERABLE`), `platform/mcp_server.ts` (`MCP_HTTP_DEFAULT_HOST`,
-  `MCP_HTTP_DEFAULT_PORT`), `platform/ue4ss.ts` (`UE4SS_PINNED_VERSION`), `platform/ue4ss_deploy.ts`
-  (reuses it), `engine/steamcmd.ts` (`steamcmd_cache_timeout`), `repos/nexus_update.ts`,
+  `DEFAULT_ARCHIVE_BACKEND` / `ARCHIVE_BACKEND_NAMES`, `DEFAULT_FORCE_RECOVERABLE`),
+  `platform/mcp_server.ts` (`MCP_HTTP_DEFAULT_HOST`,
+  `MCP_HTTP_DEFAULT_PORT`), `platform/ue4ss.ts` (`UE4SS_FALLBACK_VERSION`, `UE4SS_RELEASES` built-in
+  4.0.0 fallback), `platform/ue4ss_deploy.ts`, `engine/steamcmd.ts` (`steamcmd_cache_timeout`), `repos/nexus_update.ts`,
   `commands/repack.ts` and `asset/uasset_merge.ts` (`force_recoverable` / `asset_backend`).
 - `main.ts` keeps `loadPkg()` (embedded `PKG_EMBEDDED` in compiled builds, fresh `package.json`
   read in source runs) and derives `pkgConfigDefaults()`, `pkgDefault(key)` and
@@ -84,7 +85,8 @@ Every default in app code derives from `package.json` `config` - never a hardcod
   tests.
 
 Remaining literals are only fallbacks when the package value is missing/invalid, enum/grammar
-values, CLI flag defaults (`convert --format auto`) or release metadata (`UE4SS_RELEASES`).
+values, CLI flag defaults (`convert --format auto`) or release metadata (`UE4SS_RELEASES`, the
+built-in 4.0.0 fallback; the live catalog is GitHub releases).
 
 ## Who reuses the ladder
 
@@ -111,7 +113,8 @@ hand-set key is never rewritten by the app (preserved verbatim by `discoverConfi
 | key | default folder | used by |
 | --- | --- | --- |
 | `downloads_dir` | `downloads` | download store |
-| `extracted_dir` | `extracted` | `unpack` / `mods extract` / pack resolution |
+| `extracted_dir` | `extracted` | `mods extract` / pack resolution |
+| `extracted_raw_dir` | `extracted_raw` | `imc unpack` default output root (0.2.232) |
 | `converted_dir` | `converted` | `imc convert` default output root |
 | `packed_dir` | `packed` | `imc pack` default container output |
 | `game_data_dir` | `game_data` | versioned game-data cache |
@@ -119,6 +122,10 @@ hand-set key is never rewritten by the app (preserved verbatim by `discoverConfi
 | `edits_dir` | `edits` | `--edit` handshake files |
 | `sevenzip_dir` | `7zip` | `setup 7zip` install root |
 | `opencode_dir` | `opencode` | `setup opencode now` internal install root (`opencode(.exe)` + `config/opencode.jsonc`; first `<fix:opencode>` rung) |
+| `rclone_dir` | `rclone` | `setup rclone now` cache root (`rclone(.exe)`, pinned `v1.76.1`, reused when its version matches); `imc deploy` resolves a PATH rclone first, then this cached copy |
+
+`imc unpack` defaults to `<extracted_raw_dir>\<bare mod name>` (explicit `--out` wins); `mods extract`
+and packing stay on `extracted_dir`.
 
 `pak_output_dir` stays outside this family: it has its own resolver (default
 `<app_temp_dir>\repacked`) and serves repack/deploy; `imc pack` containers use `packed_dir`.
@@ -164,15 +171,20 @@ regenerated.
 | **Freshness short-circuit** | non-empty defaults with `package.json` touched <5 min ago, or a non-empty store touched <5 min ago, skips probing and rewriting. A fresh-but-EMPTY store does not short-circuit |
 | **Pre-CFG bindings** | `resolveAppTempDir`/`APP_TEMP` read `resolveConfigRaw(key)` = defaults ⊕ store, never the `--config` overlay |
 
-## UE4SS keys (0.2.205)
+## UE4SS keys (0.2.205; pin 0.2.233)
 
-`ue4ss_core_version` (default `"4.0.0"`) pins the core release for `setup ue4ss`; only `"4.0.0"` is
-supported and any other value exits `1` before anything is written. `ue4ss_win64_dir` (default
-`null`) overrides the `<icarus_content_path>\..\Binaries\Win64` folder derived for `setup ue4ss`; an
-explicit value is used as-is and never rewritten by the app. Both are plain config keys (no temp
-sub-folder); the command's record `<app_temp_dir>/installs/icarus/ue4ss-core.json`, history
+`ue4ss_core_version` (default `null` = unpinned = `latest`) is the core version pin written by
+`setup ue4ss --pin [<version>]` and cleared by `--unpin`; a non-empty value is normalized as a
+version (`v` prefix stripped) and an invalid shape throws `unsupported-version` (exit `1`) when a
+consumer reads it. Precedence for a required core: `--with-ue4ss` → container `core.version` →
+this pin → `latest`; the pin is written only after a successful `--pin` install.
+`ue4ss_win64_dir` (default `null`) overrides the `<icarus_content_path>\..\Binaries\Win64` folder
+derived for `setup ue4ss`, deploy auto-install and `repack --deploy`; an explicit value is used
+as-is and never rewritten by the app. Both are plain config keys (no temp sub-folder); the
+command's record `<app_temp_dir>/installs/icarus/ue4ss-core.json`, history
 `<app_temp_dir>/installs/history.jsonl` and backups `<app_temp_dir>/backups/ue4ss-loader/` live
-under the temp root directly.
+under the temp root directly, and the verified release zip is cached at
+`<app_temp_dir>/downloads/<asset>`.
 
 ## Discovery
 
@@ -192,7 +204,7 @@ sparse store:
   `app_temp_dir`, the temp sub-folder keys, `game_data_path`, `game_assets_dir`,
   `icarus_content_mod_path`, `ue4ss_win64_dir`) to their package defaults; `preservedConfig` then
   re-applies legacy `unrealpak_modmeta` -> `pack_modmeta`, boolean/mixed `laanp_script_enable`,
-  non-empty timeout/`ue4ss_core_version` strings, array `harnesses`, non-empty dir strings or an
+  non-empty timeout/`ue4ss_core_version` strings (the version pin), array `harnesses`, non-empty dir strings or an
   explicit store `null` for the user dir keys, and an existing `unrealpak_path`/`sevenzip_path`.
   Discovered machine fields overwrite their defaults; a store `registries` array replaces the
   package list (else `[]`); then the sparse diff is written.

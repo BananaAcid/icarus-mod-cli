@@ -3,7 +3,7 @@ type: entity
 area: help
 updated: 2026-12-19
 sources: [app-agents-md-2026-12-02, app-changelog-2026-12-02]
-as-of: 0.2.219
+as-of: 0.2.236
 ---
 
 # `imc help` / `imc ai` — AI help session
@@ -15,13 +15,14 @@ CLI help: `imc --help` / `-h` / `-?` prints the one-screen command reference. Sh
 
 | surface | name | behavior |
 | --- | --- | --- |
-| `imc --help`, `-h`, `-?` | **CLI help** | prints the human usage screen and exits |
+| `imc --help`, `-h`, `-?` | **CLI help** | prints the human usage screen and exits; with a `<command\|--option>` topic prints only that help block (see [overview](imc-overview.md#command-surface)) |
 | `imc help` | **AI help session** | writes a prompt, pauses, `e` launches an AI |
 | `imc ai` | **AI help session** (alias) | identical to `imc help` |
 | `imc help "<question>"` | **AI help session** with a question | the question is answered first (no START menu) |
 | `imc help --prompts` | **Prompt catalog** | prints every prompt's purpose/placeholders/text + loaded override files; no session |
 | `imc setup opencode` | **OpenCode info/instructions** | reports the external OpenCode CLI and the local internal install in `config.opencode_dir` (each once, with version, the one `imc` uses marked ` - in use.`), any other AI harness only when no OpenCode exists, then the short `Then set it up:` steps when an install exists or the full install/setup instructions when none does; never installs |
 | `imc setup opencode now [--force] [--latest]` | **Internal OpenCode install** | downloads the pinned release (or the latest stable release with `--latest`) into `opencode_dir`, writes the DeepSeek config, verifies `-v`, proves that local config is discovered (`debug config --standalone` lists the config document + DeepSeek model), then runs a headless functional check (`run --standalone <prompt>`, no `--model` override) |
+| `imc setup rclone [now]` | **rclone info/install** | info mode reports whether rclone is installed (on `PATH` or in `config.rclone_dir`) and prints why/how to install it (never downloads); `now` downloads the pinned rclone `v1.76.1` release into `config.rclone_dir` (`rclone(.exe)`), verifies `rclone version` against the pin, and reuses a matching cached copy - `imc deploy` then resolves the PATH copy first and this cached copy second |
 | `imc setup wiki [--force]` | **Local wiki download** | downloads the repo `wiki/` tree from GitHub into `<app_temp_dir>/wiki` (the `repakDir()` placement rule, no config key), so `imc help` resolves the wiki locally first; inside `setup all` the step is info-only and never touches the network |
 
 - It reuses the [`--edit` pause engine](imc-pack-flow.md#--edit-pause): `prompt.<id>` +
@@ -138,6 +139,21 @@ updated), lookup failure exits `3` without downloading, and `--force --latest` r
 latest release. Failure exits `3`; `--json` streams the setup `steps` document (step row then
 closing summary, `error` abort triplet on failure). `now` is valid only for `setup opencode`; `--latest` only with `setup opencode now`;
 other operands and `--force`/`--latest` without `now` are refused exit `1`.
+
+`imc setup rclone` (without `now`) is the info-only form: it reports the resolved install (`rclone is
+installed at <path>` or not installed, checking `PATH` first, then `<rclone_dir>/rclone(.exe)`) and
+prints why to install it plus the install commands; it never downloads and always exits `0`.
+`imc setup rclone now` installs the pinned rclone `v1.76.1` release for the current OS/arch
+(`https://downloads.rclone.org/v1.76.1/rclone-v1.76.1-<osarch>.zip`; wins x64/arm64/386, linux
+x64/arm64/386, osx x64/arm64; linux-arm/darwin-ia32 fail exit `3`) into `config.rclone_dir`
+(default `<app_temp_dir>\rclone`; `<rclone_dir>\rclone.exe` on Windows, `<rclone_dir>/rclone`
+elsewhere): download (with the shared live progress block) -> extract -> move the binary into
+`rclone_dir` -> verify `rclone version` matches the pin. A cached binary whose version already
+matches is reused (no download); stale/unusable cached binaries are replaced. Download, unpack,
+missing-binary, version-run or version-mismatch failures exit `3`; there is no `--force`/`--latest`
+(`--force` and `--latest` are refused exit `1`, and `now` is valid only for `setup opencode` or
+`setup rclone`). `imc deploy` resolves rclone as the PATH copy first, then the cached copy under
+`rclone_dir`; `setup all` runs `setup rclone` info-only (never downloads).
 
 ## Documentation references
 
@@ -257,5 +273,8 @@ Resolved from the retired `app/TODO_imc_help_command.md` design/handoff (impleme
 internal OpenCode install `setup opencode now` in 0.2.195; `--latest` and the availability/local/version
 info output in 0.2.196; forced `--standalone` + local-config proof for the internal install/launch
 and the START question-tool instruction in 0.2.199; `setup wiki [--force]` and local-first
-`<app_temp_dir>/wiki/index.md` resolution in 0.2.201).
+`<app_temp_dir>/wiki/index.md` resolution in 0.2.201; `setup rclone now` cached upload-helper
+install and PATH-first/cached deploy resolution in 0.3.238).
+Release record:
+2026-12 changelog (archive not published).
 

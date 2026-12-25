@@ -1,8 +1,8 @@
 ---
 type: entity
 area: resolution
-updated: 2026-12-19
-sources: [app-agents-md-2026-12-02, app-changelog-2026-12-02, 2026-12-04-todo-download-nxm-nexus, 2026-12-18-todos-ue4ss]
+updated: 2026-12-24
+sources: [app-agents-md-2026-12-02, app-changelog-2026-12-02, 2026-12-04-todo-download-nxm-nexus, 2026-12-18-todos-ue4ss, 2026-12-19-todos-repacking-with-nxm]
 as-of: 0.2.230
 ---
 
@@ -67,7 +67,8 @@ path-shaped token) then resolves the operand against the repos, downloads + auto
 continues with the extracted directory; if the online attempt also fails the local-miss report is
 flushed first, then the online lines. `nexus://`/`nxm://` operands skip the local ladder entirely
 (a foreign-domain `nxm://` link errors without forwarding). Details and the `-n` browser gate:
-[NexusMods browser-assisted downloads](imc-nexus-browser-update.md#repackpack-online-fallback-02230).
+[NexusMods browser-assisted downloads](imc-nexus-browser-update.md#repackpack-online-fallback-02230);
+retired plan (verbatim): 2026-12-19-todos-repacking-with-nxm.
 
 ## `pickModFile()` — multi-file mods
 

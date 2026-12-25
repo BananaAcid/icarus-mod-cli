@@ -1,9 +1,9 @@
 ---
 type: entity
 area: setup
-updated: 2026-12-19
-sources: [app-changelog-2026-12-02, 2026-12-04-todo-download-nxm-nexus, 2026-12-04-todo-imc-handler, 2026-12-16-imc-url-operand]
-as-of: 0.2.226
+updated: 2026-12-24
+sources: [app-changelog-2026-12-02, 2026-12-04-todo-download-nxm-nexus, 2026-12-04-todo-imc-handler, 2026-12-16-imc-url-operand, 2026-12-23-todos-ue4ss-rework]
+as-of: 0.2.233
 ---
 
 # `imc://` / `nxm://` protocol handlers and merged-pack deploy prompt
@@ -25,7 +25,7 @@ its `Forwarded to previous nxm:// handler: ...` line and auto-closes after a liv
   failure). User-facing text always
   says "the `imc://` protocol handler" / "the `nxm://` protocol handler" (`handler` alone is code
   jargon for a command/request function); the rejected alternative wordings are recorded in the
-  plan source (2026-12-04-todo-imc-handler).
+  plan source.
 - Both schemes share one registration command: `<exe> [prefix] mods download "%1"` (a compiled
   binary is itself; a source checkout registers absolute `bun` + `imc.ts`).
 - ⚠️ `setup nxm-handler` is **opt-in** because registering `nxm://` makes imc the current user's
@@ -289,7 +289,7 @@ Two ORed signals, evaluated after a successful download:
 1. the filename contains `modpack` or `merged_mod` (also `merged mod`/`merged-mod`, case-insensitive);
 2. the archive (`.zip`/`.exmodz`/`.exmod`; a bare `.pak` has no listing) contains an entry matching
    `Icarus/Content/Paks/mods/*Merged_Mod_P.pak` (`/` or `\`, any case). That is exactly the layout
-   `imc deploy --compress --withpath` produces.
+   `imc deploy --compress --with-path` produces (the old `--withpath` alias).
 
 Interactive TTY only, showing the archive, the matched signal and the target folder:
 

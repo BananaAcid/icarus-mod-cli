@@ -1,22 +1,23 @@
 ---
 type: entity
 area: pack
-updated: 2026-12-19
-sources: [app-agents-md-2026-12-02, app-changelog-2026-12-02, 2026-12-18-todos-ue4ss, 2026-12-19-json-layout-spec, 2026-12-19-json-layout-spec-extension]
-as-of: 0.2.219
+updated: 2026-12-24
+sources: [app-agents-md-2026-12-02, app-changelog-2026-12-02, 2026-12-18-todos-ue4ss, 2026-12-19-json-layout-spec, 2026-12-19-json-layout-spec-extension, 2026-12-23-todos-ue4ss-rework]
+as-of: 0.2.237
 ---
 
 # `imc pack` — container output (no `.pak`)
 
-`imc pack <mod> [<mod> ...] --type <t>` builds a distributable **container** from the exact same merge
+`imc pack <mod> [<mod> ...] (--type <t> | --preset <p>)` builds a distributable **container** from the exact same merge
 that `imc <mod> ...` performs. It is a serialization choice, not a second merge implementation:
 `runPackFlow()` is shared through a `PackTarget = 'pak' | 'container'` seam, and the pack tail runs
 after `checkBuildAssetEngine()` and before the repak/UnrealPak response file, so no `.pak`, no
 deploy, no merged `.md` sidecar and no pak-tool prerequisite apply.
 
 ```powershell
-imc pack <mod> [<mod> ...] --type <none|minimal|exmod|mixed|patch|bundle>
+imc pack <mod> [<mod> ...] [--preset <jkimm|cfimm|slimm|imcmm> | --type <none|minimal|exmod|mixed|patch|bundle>]
         [--container <exmodz|zip|patchzip|bundlezip|modpackz|patch7z|modpack7z|7z>]
+        [--with-path] [--with-ue4ss [<version>]]
         [--name <base>] [--id <id>] [--with-data] [--out <dir|file>] [--json]
         [--week [<n>]] [--modlist <file>] [-f <f> ...]
         [--force] [--force-uassets] [--force-reorder] [--merge-uassets]
@@ -35,7 +36,29 @@ literally named `pack` is unreachable — same trade-off as `convert`/`unpack`.
 | `minimal` | `<name>.MODPACKZ` | payload + `.modpack.json` | none; a repack re-resolves the store |
 | `none` (`false`) | `<name>.MODPACKZ` | payload only | none; refused when the merge touched tables unless `--with-data` |
 | `patch` | `<name>.patch.zip` | `mod.info` + one `*.patch` per changed table/asset + info-only `<name>.EXMOD` | CrystalFerrai patch set |
-| `bundle` | `<name>.bundle.zip` | one numbered per-mod archive at the zip root + UE4SS folders at the root + `.bundle.json` (no merge) | none; for Starlink-style loaders |
+| `bundle` | `<name>.bundle.zip` | one numbered per-mod archive at the zip root + UE4SS folders at `ue4ss/Mods/<Name>/` + `.bundle.json` (no merge) | none; for Starlink-style loaders |
+
+## Presets (`--preset`)
+
+`--preset <name>` targets a mod-manager format by expanding to a type + container pair instead of
+spelling out `--type`/`--container` (`PACK_PRESETS` in `app/commands/pack.ts`, `parsePackPreset()`,
+`resolvePackSelection()`):
+
+| `--preset` | alias | type | container |
+| --- | --- | --- | --- |
+| `jkimm` | `exmod` | `exmod` | `exmodz` |
+| `cfimm` | `patch` | `patch` | `patchzip` |
+| `slimm` | `bundle` | `bundle` | `bundlezip` |
+| `imcmm` | `modpack` | `patch` | `modpack7z` |
+
+Names and aliases are trimmed and case-insensitive. **Explicit flags override the preset field by
+field**: the preset supplies the defaults, an explicit `--type` replaces only the type, an explicit
+`--container` replaces only the envelope (e.g. `--preset jkimm --type mixed` = `mixed` + `exmodz`,
+`--preset imcmm --container zip` = `patch` + `zip`), then the invalid-token and `bundle` ↔
+`bundlezip` pairing checks run on the resolved selection. An unknown `--preset` value names the
+value and lists the canonical names plus `jkimm=exmod, cfimm=patch, slimm=bundle, imcmm=modpack` (exit `1`).
+`--preset` is only valid with `imc pack`; elsewhere it is refused like `--type`/`--container`.
+Without `--preset`, `--type` is still required (no auto mode).
 
 ## Containers (`--container`)
 
@@ -59,18 +82,41 @@ Defaults: `exmod` → `exmodz`; `patch` → `patchzip`; `none`/`minimal`/`mixed`
 `bundle` → `bundlezip`. Cross-flag refusals: `--type bundle requires --container bundlezip` and
 `--container bundlezip requires --type bundle`.
 
-## UE4SS components and bundles (0.2.206)
+## UE4SS components and bundles (0.2.206; `ue4ss/Mods/<Name>` 0.2.233)
 
-Components found in the inputs (`ue4ss/<Name>/`, `.imc-import.json` first, detector fallback) are
-included automatically (D9, no flag). Normal containers carry them at the root as `ue4ss/<Name>/...`
-outside the type matrix, and `.modpack.json` gains `ue4ss: [{name, kind}]` only when present;
-no components keeps the output byte-identical. `--type bundle` writes one numbered per-mod archive
-(`01_<Name>.EXMODZ`/`.patch.zip`/`.MODPACKZ`/`.pak` by the mod's channel) plus root UE4SS folders and
-`.bundle.json`; a pure-UE4SS mod is a folder-only record; an empty bundle exits `3` with
-`bundle needs at least one mod archive or component`. Full rules, manifest schema and JSON shapes:
-[UE4SS assets](imc-ue4ss-assets.md).
-7z write/read requires 7-Zip: a missing tool makes `imc pack` exit `3` naming `imc setup 7zip`, and
-extraction reports an error naming `imc setup 7zip`; it never silently falls back to zip.
+Components found in the inputs (`ue4ss/Mods/<Name>/` canonical, old `ue4ss/<Name>/` accepted on
+read, `.imc-import.json` first, detector fallback) are included automatically (D9, no flag).
+Normal containers carry them at the root as `ue4ss/Mods/<Name>/...` (with `--with-path`:
+`Icarus/Binaries/Win64/ue4ss/Mods/<Name>/...`) outside the type matrix, and `.modpack.json` gains
+`ue4ss: [{name, kind}]` only when present; no components keeps the output byte-identical.
+`--type bundle` writes one numbered per-mod archive (`01_<Name>.EXMODZ`/`.patch.zip`/`.MODPACKZ`/`.pak`
+by the mod's channel) plus `ue4ss/Mods/<Name>/` folders and `.bundle.json`; a pure-UE4SS mod is a
+folder-only record; an empty bundle exits `3` with `bundle needs at least one mod archive or
+component`. `--container` may be `.MODPACKZ`; containers whose ecosystem usually ignores UE4SS
+content warn once suggesting `.MODPACKZ`.
+
+- **`--with-path`** (alias `--withpath`, shared with deploy; 0.2.233): place components under
+  `Icarus/Binaries/Win64/ue4ss/Mods/<Name>/` (bundle root and normal containers alike); with
+  `--with-ue4ss` the extracted core sits under `Icarus/Binaries/Win64/` too.
+- **`--with-ue4ss [<version>]`** (0.2.233, D-D/D-E/D-F/Q1/Q2/Q3/Q8): include the verified official
+  UE4SS release zip (bare = `latest`; `latest` or `x.y.z`; unknown version exits `1` listing
+  available versions). Placement is type-dependent: `exmod` → extracted `dwmapi.dll` + `ue4ss/**` at
+  the container root; `minimal`/`none`/`mixed`/`patch`/`bundle` → the release zip inside
+  `_ue4ss_install/<asset>` (e.g. `_ue4ss_install/UE4SS_v4.0.0.zip`) - with `--with-path` everything
+  is extracted at game-root paths (`Icarus/Binaries/Win64/dwmapi.dll` + `.../ue4ss/**`). The chosen
+  version/asset is recorded in container metadata (`.modpack.json` recipe `core` / `.bundle.json`
+  `core`) and JSON `core`. `_ue4ss_install/` is never payload, never extracted for `.modpack*`, and
+  repack carries it idempotently. Only the verified official release is injected (never loader files
+  from inputs).
+- **Readme notice (D-I/Q6)**: readmes IMC generates carry the bold ⚠️ UE4SS line with the core
+  version; `.modpack*` containers are exempt, EXMODZ carries no content-root `readme.txt`. Full
+  rules, manifest schema and JSON shapes: [UE4SS assets](imc-ue4ss-assets.md).
+With the default `archive_backend="wasm"` (0.2.233), 7z containers try installed
+7-Zip first and fall back to the embedded 7z wasm module when it is missing or fails; ZIP-shaped
+containers use `Bun.Archive`, so no 7-Zip install is required. With `archive_backend="native"`, 7z write/read
+requires 7-Zip: a missing tool makes `imc pack` exit `3` naming `imc setup 7zip`, and extraction
+reports an error naming `imc setup 7zip`; it never silently falls back to zip. See
+[archive backend](imc-archive-backend.md).
 The containers are also `modinfo.json` `files` keys and archive suffixes everywhere (see below).
 
 **One channel per type (D18).** No container carries another type's channel: merged
@@ -155,17 +201,20 @@ and merged identities do not carry them. See
 
 ## Refusals and exits
 
-Usage errors (exit `1`): missing/invalid `--type`, invalid `--container`, the `bundle` ↔ `bundlezip`
-cross-flag refusals, `--recoverable`, `--recover-data-only`, `--deploy`, `--data <dir>` (the
+Usage errors (exit `1`): missing both `--type` and `--preset`, invalid `--preset`/`--type`/
+`--container`, the `bundle` ↔ `bundlezip` cross-flag refusals (on the resolved selection), `--preset`/
+`--type`/`--container` outside `pack`, `--recoverable`, `--recover-data-only`, `--deploy`, `--data <dir>` (the
 game-data override; `--with-data` is the dump flag), the deploy-only flags (`--target`, `--compress`,
-`--withpath`, `--readme`, `--secure`), and `--container` outside `pack`. `--edit`/`--editid`,
-`--modlist`/stdin and the merge-safety flags (`--force`, `--force-uassets`, `--force-reorder`,
-`--merge-uassets`) are supported.
+`--readme`, `--secure`). `--with-path` (alias `--withpath`) and
+`--with-ue4ss [<version>]` are accepted on `pack` and `deploy` (refused elsewhere, including help).
+`--edit`/`--editid`, `--modlist`/stdin and the merge-safety flags (`--force`, `--force-uassets`,
+`--force-reorder`, `--merge-uassets`) are supported.
 
 Exit `3`: merge failure, inexpressible table without `--with-data`, `none` with table changes, an
 empty bundle (`bundle needs at least one mod archive or component`), a duplicate container entry
-(case-insensitive, e.g. a payload folder vs the manifest folder), an archive-write failure, and a 7z
-container when 7-Zip is missing (names `imc setup 7zip`). Exit `0`: container written.
+(case-insensitive, e.g. a payload folder vs the manifest folder), an archive-write failure, and (on
+`archive_backend="native"`) a 7z container when 7-Zip is missing (names `imc setup 7zip`). Exit `0`:
+container written.
 
 ## `--json`
 
@@ -191,7 +240,9 @@ container extension - for a file target). `delta` is `{rows, patches, dumps, pay
 `exmod`/`patch` and `null` for `mixed`/`minimal`/`none`/`bundle`. Since 0.2.206 the summary also
 carries `ue4ss: [{name, kind, folder, entries}]` and (only when non-empty, except bundles where it is
 always an array) `conflicts: [{name, kept, skipped}]`; a bundle emits `type:"bundle"`,
-`containerType:"bundlezip"`, `delta:null` and `bundle: {mods, file, archives}`. A failure closes the
+`containerType:"bundlezip"`, `delta:null` and `bundle: {mods, file, archives}`. Since 0.2.233 the
+summary carries `core` (`null` when `--with-ue4ss` was not used, else
+`{version, asset, placement, folder, entry, verified, sha256}`). A failure closes the
 open stream with `ok:false`, `error:["abort","PACK_FAILED","<msg>"]`, summary `container:null`,
 `type` and the warnings, exit `3`.
 The repack `pak` document is never emitted on this path.
@@ -213,17 +264,23 @@ the GitHub release asset filter, deploy archive probing, dependency/mod match st
 `<mod>` variations. `imc unpack`, `imc mods extract` and a repack (the file itself, or its unpacked
 tree) all work for every container.
 
-`writeZipArchive()` owns the single writer ladder: zip uses 7z `-tzip` → Info-ZIP `zip -@` → bsdtar
-`--format=zip`; `format: '7z'` uses only 7z `-t7z` and fails naming `imc setup 7zip` when 7-Zip is
-absent. Invariants: the stale archive is removed before every rung, success is exit `<= 1` **and** a
-non-empty file, the file list goes to the tool's stdin (never a shell string), and `bsdtar -a` is
-never used (it keys the format off the extension). Extraction routes 7z containers through the 7-Zip
-rung only (`only7z`), never a zip fallback.
+`writeArchiveStaged()` (`app/platform/archive_backend.ts`) is the CFG-aware writer used by pack
+containers and deploy: on `wasm` it tries installed 7-Zip first for 7z with the embedded wasm module
+as fallback, writes zip through `Bun.Archive` and falls back to the native ladder on unsupported
+errors; on `native` it delegates to `writeStagedArchive()`/`writeZipArchive()` unchanged.
+`writeZipArchive()` in `app/platform/zip_tools.ts` owns the native ladder: zip uses 7z `-tzip` →
+Info-ZIP `zip -@` → bsdtar `--format=zip`; `format: '7z'` uses only 7z `-t7z` and fails naming
+`imc setup 7zip` when 7-Zip is absent. Invariants: the stale archive is removed before every rung,
+success is exit `<= 1` **and** a non-empty file, the file list goes to the tool's stdin (never a
+shell string), and `bsdtar -a` is never used (it keys the format off the extension). Extraction routes
+7z containers through native 7-Zip first with the wasm module as fallback (`only7z`), never a zip
+fallback.
 
 ## Code map
 
 - `app/commands/pack.ts` - grammar only: `PACK_TYPES`, `PackType`, `parsePackType()`,
-  `PACK_CONTAINERS`, `PackContainer`, `parsePackContainer()`, `defaultPackContainer()`,
+  `PACK_CONTAINERS`, `PackContainer`, `parsePackContainer()`, `PACK_PRESETS`, `PackPresetName`,
+  `parsePackPreset()`, `resolvePackSelection()`, `defaultPackContainer()`,
   `packContainerExt()`, `packContainerFormat()`,
   `packOutLooksLikeFile()`/`packOutHasExt()`/`packOutFileName()`/`packOutExtMismatch()`,
   `packDefaultBase()`, `packCommandProblem()`. Never imports `main.ts`.
@@ -232,10 +289,14 @@ rung only (`only7z`), never a zip fallback.
 - `app/asset/pack_bundle.ts` — `.bundle.json` schema v1 (`BUNDLE_MANIFEST_NAME`, `BUNDLE_SCHEMA_VERSION`,
   `bundleOrderPrefix()`, `buildBundleManifestText()`, `readBundleManifest()`, `normalizeBundleManifest()`).
 - `app/asset/pack_container.ts` — planner/writer/delta: `planPackContainer()`, `writePackContainer()`,
-  `planExmodDeltas()`, `packInfoSpec()`, `collectContentFiles()`; root `ue4ss/<Name>/` plan entries,
-  recipe `ue4ss` key and JSON `ue4ss`/`conflicts`. `writePackContainer()` stages the
+  `planExmodDeltas()`, `packInfoSpec()`, `collectContentFiles()`; `ue4ss/Mods/<Name>/` (or
+  `Icarus/Binaries/Win64/ue4ss/Mods/<Name>/` with `--with-path`) plan entries, `--with-ue4ss` core
+  entries (`dwmapi.dll` + `ue4ss/**` or `_ue4ss_install/<asset>`), recipe `ue4ss`/`core` keys and
+  JSON `ue4ss`/`conflicts`/`core`. `writePackContainer()` stages the
   whole plan into a throwaway `imc-pack-*` dir under the OS temp dir — hardlink when possible, copy
-  otherwise, in-memory bytes for generated files — and hands that dir to `writeZipArchive()` as its
+  otherwise, in-memory bytes for generated files — and hands that dir to `writeArchiveStaged()`
+  (`platform/archive_backend.ts`, CFG-aware 7z native-first with wasm fallback / `Bun.Archive` zip
+  with native fallback) as its
   `cwd`, so no source tree is written to and the archive's entry names come from the stage root. The
   stage is removed in a `finally`; an empty plan throws, and a failed write never leaves a partial
   archive because the writer removes the target before each rung.
@@ -247,15 +308,18 @@ rung only (`only7z`), never a zip fallback.
 - `app/platform/ue4ss_mod_folders.ts` — component detector/manifest; see
   [UE4SS assets](imc-ue4ss-assets.md).
 - `app/platform/mcp_server.ts` — typed tool `imc_pack_container` (separate from `imc_pack`, which
-  stays the repack path); `type` is required in the schema (`bundle` included) and `container`
-  accepts the eight tokens (`bundlezip` included), with the `bundle` ↔ `bundlezip` pairing.
+  stays the repack path); `mods` is the only required field — `preset` (canonical names + aliases
+  enum) and/or `type` (`bundle` included) must be supplied, else the handler throws naming both;
+  `container` accepts the eight tokens (`bundlezip` included), with the `bundle` ↔ `bundlezip`
+  pairing validated by the CLI after the preset/override merge.
 
 ## Tests and probes
 
 - `tests/test_pack_container.mjs` — planner matrix, container grammar/defaults/extensions/formats
   (incl. `bundlezip`, `--type bundle` defaults/refusals, root `ue4ss/` entries, recipe `ue4ss` and
   `conflicts`), `--out` naming + mismatch warning, archive-kind helpers, `mirPayloadExt`/`resolveMirDoc`
-  keys, 7z/zip verification magic, `planExmodDeltas` (converted / unchanged / refused) (124).
+  keys, 7z/zip verification magic, `planExmodDeltas` (converted / unchanged / refused), `--preset`
+  table/alias parsing, `resolvePackSelection()` overrides and preset grammar refusals (230).
 - `tests/test_pick_mod_file.mjs` — the `pickModFile()` key ladder.
 - `tests/test_ue4ss_units.mjs` (52) and `tests/probe_ue4ss_pack_e2e.mjs` (125) — UE4SS components,
   bundles, extraction normalization, repack side carry and deploy; see
@@ -263,9 +327,11 @@ rung only (`only7z`), never a zip fallback.
 - `tests/probe_pack_command_e2e.mjs` — every type, `--with-data`, `none` refusals, `--name` +
   placeholders, `--out` dir/file matrix (trailing separator, dotless append, wrong-ext warning),
   grammar/`--container` refusals, all seven container envelopes (suffix, `containerType`/`ext`,
-  magic bytes, 7z unpack, type/container crossing), `.MODPACKZ` unpack→repack, merged `exmod` deltas.
-- `tests/test_zip_backends.mjs` V20/V21 — `.MODPACKZ` write/re-extract, `only7z` chain and `-t7z`
-  writer; `tests/test_repo_parsers.mjs` L-series — `lrp` new container keys; `tests/test_mcp_server.mjs`
+  magic bytes, 7z unpack, type/container crossing), `.MODPACKZ` unpack→repack, merged `exmod` deltas,
+  `--preset` end-to-end (all four presets + aliases/case, field-wise flag overrides, preset refusals).
+- `tests/test_zip_backends.mjs` V20/V21/V22 (51 checks) - `.MODPACKZ` write/re-extract, `only7z` chain,
+  `-t7z` writer, `backend`/`durationMs` timing text/report vectors and `backendOutputLabel` canonical
+  backend labels; `tests/test_repo_parsers.mjs` L-series - `lrp` new container keys; `tests/test_mcp_server.mjs`
   — `imc_pack_container` argv vectors; help/golden probes pin the usage rows.
 
 ## Links

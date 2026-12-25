@@ -1,9 +1,9 @@
 ---
 type: entity
 area: mcp
-updated: 2026-12-19
-sources: [app-agents-md-2026-12-02, app-changelog-2026-12-02, 2026-12-19-json-layout-spec, 2026-12-19-json-layout-spec-extension]
-as-of: 0.2.219
+updated: 2026-12-24
+sources: [app-agents-md-2026-12-02, app-changelog-2026-12-02, 2026-12-19-json-layout-spec, 2026-12-19-json-layout-spec-extension, 2026-12-23-todos-ue4ss-rework]
+as-of: 0.2.236
 ---
 
 # imc MCP server (`imc start mcp`)
@@ -60,14 +60,14 @@ reported to stderr and falls back to the default (never silently ignored); port 
 
 | tool | CLI |
 | --- | --- |
-| `imc_help`, `imc_version` | `imc --help`, `imc --version` |
+| `imc_help`, `imc_version` | `imc --help [topic]` (optional `topic`: only that command/option entry block), `imc --version` |
 | `imc_config` | `imc config [--descriptions] [--initial]` |
 | `imc_week`, `imc_status`, `imc_repos`, `imc_data`, `imc_game_updates` | the matching read-only commands |
 | `imc_mods_list` | `imc mods [term]` |
 | `imc_mods_download` / `imc_mods_extract` / `imc_mods_update` / `imc_mods_meta` | `imc mods <sub> ...` |
 | `imc_unpack` | `imc unpack <mod>` |
 | `imc_pack` | `imc <mod> ...` (repack/merge) |
-| `imc_pack_container` | `imc pack <mod> ... --type <t>` (container, no `.pak`; `type` required) |
+| `imc_pack_container` | `imc pack <mod> ... (--type <t> \| --preset <p>)` (container, no `.pak`; `type` or `preset` required; preset aliases `exmod`/`patch`/`bundle`/`modpack`) |
 | `imc_convert` | `imc convert <mod>` |
 | `imc_setup` | `imc setup <target> [now] [--force]` (incl. `imc-handler`/`nxm-handler` `[--unregister] [--dry-run]`, `ue4ss [now] [--force] [--uninstall]`; `now` only valid with `opencode`/`ue4ss`, and refused with `uninstall` on `ue4ss`; `nxm-handler` is info-only inside `all`) |
 | `imc_update` | `imc update [latest\|version]` |
@@ -93,7 +93,7 @@ records carry `mergedPack` / `deploySignals` / `deploySuggested` instead.
   remains reachable through `imc_run`; the catalog must never become the only grammar. The typed
   `imc_setup` target enum mirrors the `imc setup` help rows in order (probe check 18).
 - **A new README resource is added twice.** `resourceList` and `readResource` keep separate lists; a
-  file in only one is invisible or unreadable.
+  file in only one is invisible or unreadable. See command docs sync.
 - **stdout is protocol-only.** Any log or child output written to stdout corrupts a stdio session;
   use stderr. `IMC_MCP=1` is set for every child. The HTTP transport keeps stdout empty and logs only
   to stderr.
@@ -134,7 +134,7 @@ Replace `<checkout>` with the path to the imc checkout (`bun` accepts forward sl
 
 | piece | file |
 | --- | --- |
-| protocol loop, catalog, argv builders, child runner, stdio transport, HTTP handler/boot | `app/mcp_server.ts` (`runMcpServer`, `handleMcpHttpRequest`, `runMcpHttpServer`, `MCP_HTTP_PATH`, `MCP_SUPPORTED_PROTOCOL_VERSIONS`) |
+| protocol loop, catalog, argv builders, child runner, stdio transport, HTTP handler/boot | `app/platform/mcp_server.ts` (`runMcpServer`, `handleMcpHttpRequest`, `runMcpHttpServer`, `MCP_HTTP_PATH`, `MCP_SUPPORTED_PROTOCOL_VERSIONS`) |
 | service lists, `start` grammar, HTTP endpoint normalization, service boot | `app/commands/start.ts` (`START_ALL_SERVICES`, `START_EXTRA_SERVICES`, `parseStartHead`, `startCommandProblem`, `resolveStartHttpEndpoint`, `runStartCommand`) |
 | `start` parse call, `--host`/`--port` parsing, problem throw, `IMC_MCP` guard, `MAIN_COMMANDS` entry + `mcpHttp` host context | `app/main.ts` |
 | unit battery (protocol + HTTP handler) | `tests/test_mcp_server.mjs` |

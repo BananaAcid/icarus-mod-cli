@@ -1,9 +1,9 @@
 ---
 type: entity
 area: architecture
-updated: 2026-12-14
+updated: 2026-12-23
 sources: [2026-12-14-todos-code-rework, app-agents-md-2026-12-02]
-as-of: 0.2.183
+as-of: 0.2.232
 ---
 
 # Command-module layout (one file per command)
@@ -15,8 +15,11 @@ symbol lives is the codemap; this page holds the layout RULES and why they exist
 
 - `app/app/commands/<name>.ts` — one entry per command surface (`config.ts`, `mods_list.ts`,
   `setup.ts`, `pack.ts`, ...). The old `command_` prefix is gone.
-- `app/app/commands/<command>__<part>.ts` — a support file owned by ONE command: `convert__core.ts`
-  (the pure convert core) and `setup__steps.ts` (the setup chain as data). Double underscore, always.
+- `app/app/commands/<command>__<part>.ts` - a support file owned by ONE command: `convert__core.ts`
+  (the pure convert core), `setup__steps.ts` (the setup chain as data) and the 17 `repack__*.ts`
+  modules split out of `repack.ts` (2026-12-23: context/bindings, prepare, edit, ue4ss, identity,
+  bundle, payload, table_plan, payload_tables, checks, accounting, apply, patcher, assets,
+  patch_set, merged, tail). Double underscore, always.
 - `app/app/{core,engine,repos,mods,asset,platform}/` — pure / CLI-agnostic shared modules;
   `types/wasm.d.ts` holds the ambient wasm typing. `main.ts`, `prompts.json`, `ue4/` and `ue5/`
   stay at `app/app/` root.
@@ -37,7 +40,11 @@ object, `spawnTool`, AI-harness hooks) enter through a host context instead:
 The pushed form binds the host ONCE and keeps the module's lines using `main.ts`'s names (`APP_TEMP`,
 `CFG`, ...) as module-level bindings, which is what let ~2,000-line bodies move byte-identically.
 `cfg` is the live config object, so in-place mutations stay visible. `main.ts` keeps only the host
-literal plus one `set...Context(...)` call.
+literal plus one `set...Context(...)` call. `repack.ts` follows the same rule for its split:
+`repack__context.ts` holds the types, the `RepackHost` live bindings and `setRepackContext`, and
+every `repack__*.ts` phase imports only the bindings it uses; per-invocation state travels as an
+explicit object parameter (`finalFlag`, `MergeAccounting`, the phase params/result objects) so the
+recursive bundle inner builds stay re-entrant.
 
 `main.ts` retains: header/runtime/types, `MAIN_COMMANDS` + `main()`, the cross-flag guards, the
 resolver/merge/download engines that were not extracted, and the fall-through `runRepackCommand`

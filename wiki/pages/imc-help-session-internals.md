@@ -3,7 +3,7 @@ type: entity
 area: help
 updated: 2026-12-19
 sources: [app-agents-md-2026-12-02, app-changelog-2026-12-02, 2026-12-19-json-layout-spec, 2026-12-19-json-layout-spec-extension]
-as-of: 0.2.219
+as-of: 0.2.236
 ---
 
 # AI help session internals
@@ -40,10 +40,14 @@ same catalog compactly (first line + character count).
 | `app/commands/help.ts` | `HELP_DOC_URLS`/`HELP_DOC_FILES` (five docs incl. wiki, `wiki: WIKI_INDEX_URL`), `resolveHelpDocs({ wikiDir })` (checks `wikiDir` first for the `wiki` key only, then app/script/package dirs, then URL), `resolveIcarusLogs()`, `buildHelpPrompt()`, `buildHelpPromptData()`, `openCodeInstructionLines()`, `openCodeStatusLines()`, `OpenCodeInfo` (availability/local + versions), `noAiInstructionLines()`, `runNoAiSetup()`, `setupOpencodeStepEnabled()`; renders `help.question`/`help.logs`/`help.diagnose`/`help.debug` and injects `{{questionBlock}}`/`{{logsBlock}}`/`{{diagnoseBlock}}`/`{{debugBlock}}`/`{{depotBlock}}` (the START block tells the AI to use its question tool for the (a)-(d) choice); no installer, no child process |
 | `app/core/wiki_setup.ts` | `WIKI_REPO`/`WIKI_BRANCH`/`WIKI_TREE_API_URL`/`WIKI_RAW_BASE`/`WIKI_INDEX_URL`, `wikiDirFor()` (`<app_temp_dir>/wiki`), `isSafeWikiRelPath()`, `parseWikiTree()` (rejects truncated tree/unsafe paths/missing `index.md`), `wikiRawUrl()`, `wikiLocalPath()`; pure |
 | `app/commands/setup_wiki.ts` | `WIKI_DOWNLOAD_HINT`, `runSetupWiki()`: `setup wiki [--force]` tree listing + raw downloads into `<app_temp_dir>/wiki` (staging `wiki.staging-<pid>` + atomic rename via `wiki.old-<pid>`, existing copy kept on failure), reuse existing `index.md` unless `--force`, exit `3` on failure; `setup all` prints the info-only hint and never touches the network |
+| `app/core/rclone_setup.ts` | pinned `RCLONE_VERSION` (`v1.76.1`) + OS/arch asset map (`windows/linux/osx` amd64/arm64/386; `linux-arm`, `darwin-ia32` null), `rcloneAssetNameForVersion()`/`rcloneAssetNameFor()`/`rcloneUrlForVersion()`/`rcloneUrlFor()`, `rcloneExeName()`/`rcloneCachedBinary()` (`<rclone_dir>/rclone(.exe)`), `existingCachedRclone()` + `resolveRclonePath(onPath, cachedDir, platform)` (PATH first, cached fallback), `rcloneVersionFromOutput()`/`rcloneVersionsMatch()`, `findRcloneBinaryIn()` (direct or walk depth <= 4); pure |
+| `app/commands/setup_rclone.ts` | `runSetupRclone()`: info-only report (PATH-or-cached detection + why/install instructions via `setup_toolinfo.ts`) vs `setup rclone now` install (`installRclone`: reuse cached binary when `rclone version` matches the pin, else download pinned zip into `<app_temp>/rclone-<platform>-<arch>-<asset>` with `liveDownloadProgress`, extract to `<archive>.extract`, find + move the binary into `rclone_dir` (rename with copy fallback), clean temp dirs, verify `rclone version`; exit `3` on failure); `detectRclone(host)` |
+| `app/commands/setup_toolinfo.ts` | shared info-mode renderer for `setup rclone` and `setup duckcli` (`SetupToolInfo` with optional `detect` callback; never downloads) |
 | `app/core/opencode_setup.ts` | pinned `OPENCODE_VERSION` (`v2.5.1`) + OS/arch asset map/URLs, `opencodeUrlForVersion()`, latest-release resolver (`OPENCODE_LATEST_API_URL`, `opencodeReleaseFromJson()`, `fetchLatestOpencodeRelease()`), `opencodeVersionsMatch()`, internal binary/config paths (`opencode_dir`), `opencodeInternalConfigDoc()` (DeepSeek model, update disabled, read-deny permissions), check args/prompt (`opencodeCheckArgs()`: `run --standalone <prompt>`, no `--model`), config-check args (`opencodeConfigCheckArgs()`: `debug config --standalone`) + `opencodeConfigLoadedFrom()` (config document path + DeepSeek model in the JSON), forced-standalone launch helper (`ensureInternalOpencodeStandalone()`/`hasOpencodeStandaloneOrServerFlag()`: prepends `--standalone` to the internal binary unless the argv already has `--standalone` or `--server`, leaves other binaries untouched), internal config/version helpers |
 | `app/commands/setup_opencode.ts` | `runSetupOpencode()`: info-only mode (availability/local state + `-v` versions via `collectOpencodeInfo()`) vs `now` install (download, extract, write `config/opencode.jsonc`, `-v` verify, config-discovery proof `debug config --standalone` names the internal config doc + DeepSeek model, then headless functional check `run --standalone <prompt>` with no `--model` and `stdin: 'ignore'`, reuse existing binary, `--force` re-download; `--latest` resolves the newest stable release and reuses only a version-matched binary), exit `3` on failure (config-check mismatch fails before the functional run) |
 | `app/main.ts` | `CliArgs.helpSession`/`helpQuestion`/`noWait`/`promptsCatalog`/`setupOpencodeNow`/`setupOpencodeLatest`, parse + narrow grammar, `MAIN_COMMANDS` entry, `commandPath()`/`installedHarnessAgents()`, `opencodeExternalCliPath()` (`resolveOpencodeCli({ internalDir: null })` for the info view), `opencode_dir` resolution (`opencodeDirFromConfig`), `opencodeLatestRelease()` (GitHub `/releases/latest` via `httpsGet`), `launchHarnessTool()` forcing `--standalone` on the internal binary via `ensureInternalOpencodeStandalone()` (direct spawn + PowerShell fallback) and injecting `OPENCODE_CONFIG_DIR=<opencode_dir>/config` into the launch env; `SETUP_HOST.wikiDir` = `wikiDirFor(appTemp)`, `SETUP_HOST.httpGetText`, `forceSetupTargets` includes `wiki`; the help builders + `runPromptCatalog()`/`runHelpSessionCommand()` live in `commands/help.ts` (passing `wikiDirFor(host.appTemp)`), `icarusLogInstalls()`/`appManifestInstallRoot()`/`installRootFromContent()` in `engine/steamcmd.ts` |
-| `app/commands/usage.ts` | `showUsage(exitCode, host)` — the `imc --help` rows and info blocks |
+| `app/commands/usage.ts` | `showUsage(exitCode, host, query?)` — the `imc --help` rows and info blocks; with `query` calls `filterHelpLines()`, unknown topic exits `1` (`USAGE_INVALID` JSON error with `--json`) |
+| `app/core/help_filter.ts` | pure `filterHelpLines(lines, query, binName)`: extracts matching `Usage:` entries (leading literal words prefix; `repack` = bare `<mod>`) or `Options:`/`Filters` flag blocks, keeping continuation lines; no fs/process |
 | `app/core/edit_session.ts` / `prompts.json` | one optional `waitVerb` for the help wait line; packaged `help.*` templates; `promptInfo()` / `promptKeys()` for the catalog; root `info` map (schema 2) |
 | `app/platform/mcp_server.ts` | `imc_ai_help_session` `question` (bare operand, refused with `prompts`) and `prompts:true` → `--prompts` (no `--no-wait`); `imc://docs/wiki` resource |
 
@@ -70,6 +74,7 @@ same catalog compactly (first line + character count).
   `setup opencode [now] [--force] [--latest]` and `setup wiki [--force] [--json]`, `--force`
   mentions `setup wiki`, the START question-tool instruction, `--prompts` (human + JSON + flag
   rejections) (119 checks).
+- `tests/test_setup_rclone.mjs` — unit: `core/rclone_setup.ts` + `commands/setup_rclone.ts` with a fake SetupHost (asset map/URLs, cached binary path, version parsing/matching, binary find, PATH-first `resolveRclonePath`; info mode never downloads, PATH/cached/both detection, `setup all` status vs full block; `now` download -> extract -> move -> verify, cached reuse, stale/unusable re-download, download/extract/missing-binary/bad-version/version-mismatch failures, `setup all` context with `now` stays info-only) (94 checks).
 - `tests/test_opencode_setup.mjs` — unit: pinned asset map/URLs, latest-release resolver
   (`opencodeReleaseFromJson`/`fetchLatestOpencodeRelease`), version-tag matching, internal paths,
   preconfigured config doc, functional-check args (no explicit `--model`), config-check args +
@@ -175,6 +180,14 @@ same catalog compactly (first line + character count).
   Appended near the end of `SETUP_STEPS` (only `nxm-handler` follows); inside `setup all` it is
   info-only (`imc setup wiki [--force]` hint, never network, returns true). `--force` targets now `data`, `all`, `repak`, `wiki`, plus
   `setup opencode now`. `setup wiki` is the third `setup` MCP enum target before `all`.
+- **D25** — `imc setup rclone [now]` mirrors `setup duckcli`/`setup opencode`: info mode never
+  downloads and always exits `0`; only `imc setup rclone now` downloads the pinned rclone `v1.76.1`
+  release (official `downloads.rclone.org` OS/arch zip, no `--force`/`--latest`) into
+  `config.rclone_dir` (`<rclone_dir>/rclone(.exe)`, default `<app_temp_dir>\rclone`), verifies
+  `rclone version` matches the pin and reuses a version-matched cached binary. `imc deploy` resolves
+  rclone PATH-first, then the cached copy (`resolveRclonePath`), keeping duck/curl as fallbacks.
+  `setup all` runs the rclone step info-only; MCP `imc_setup` allows `now: true` for `opencode` or
+  `rclone` only (`force`/`latest` refused with `rclone`).
 
 ## Open follow-ups
 
@@ -197,4 +210,5 @@ Resolved from the retired `app/TODO_imc_help_command.md` design/handoff (impleme
 `--edit` debug handoff in 0.1.135; the optional question + `Icarus.log` diagnosis in 0.2.167;
 the internal OpenCode install, local-config proof + forced `--standalone` launch and the START
 question-tool instruction in 0.2.199; `setup wiki [--force]` + local-first wiki resolution in
-0.2.201).
+0.2.201). Release record:
+2026-12 changelog (archive not published).

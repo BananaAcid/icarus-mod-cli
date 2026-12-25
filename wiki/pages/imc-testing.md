@@ -1,9 +1,9 @@
 ---
 type: entity
 area: testing
-updated: 2026-12-19
-sources: [app-agents-md-2026-12-02, app-changelog-2026-12-02, 2026-12-18-todos-ue4ss, 2026-12-19-json-layout-spec, 2026-12-19-json-layout-spec-extension]
-as-of: 0.2.227
+updated: 2026-12-25
+sources: [app-agents-md-2026-12-02, app-changelog-2026-12-02, 2026-12-18-todos-ue4ss, 2026-12-19-json-layout-spec, 2026-12-19-json-layout-spec-extension, 2026-12-23-todos-ue4ss-rework, 2026-12-24-test-cleanup]
+as-of: 0.3.241
 ---
 
 # Testing and environment cheat sheet
@@ -18,6 +18,9 @@ bun tests\<name>.mjs                 # individual test / probe
 ```
 
 - **Run the SOURCE, not `imc.exe`** - see [build and versioning](imc-build-and-versioning.md).
+- Live manual acceptance (real free account, Windows + WSL Linux browser flow, 3/3 PASS
+  2026-12-24): script, results and findings on
+  [browser update record](imc-nexus-browser-update-record.md#manual-live-acceptance-2026-12-24).
 - `tsconfig.json` is generated (gitignored) from `package.json`'s `tsconfig` section, which turns on
   `noUnusedLocals`: a dead import, type, constant, local or unread host binding fails the `tsc` gate.
   Delete the dead code instead of silencing it; when a declaration exists only so other modules may
@@ -38,13 +41,34 @@ bun tests\<name>.mjs                 # individual test / probe
 - Backend-specific probes live under `tests/ue4/` (the Rust wasm backend) and `tests/ue5/` (the
   embedded UAssetAPI bundle); the shared engine-gate/fingerprint/pak gates stay at `tests/`.
 - UE4SS assets (components, bundles, extraction normalization, repack side carry, deploy + core
-  check, loader filter/extraction drop, copy-as-is/contiguous numbering/pure-UE4SS contributor,
-  no-merge bundle children, mirror prune, skipped inner archives, layout matrix) have a pure unit
-  gate (`tests/test_ue4ss_units.mjs`, 67 checks) and an offline CLI e2e vector probe
-  (`tests/probe_ue4ss_pack_e2e.mjs`, 179 checks S1-S7 + S4b) running under `temp/` with a sandbox
-  repak and the real dump read-only; never the real game folder. Deploy e2e is
-  `tests/probe_deploy.mjs` (56 checks); the deploy grammar unit gate `tests/test_deploy_command.mjs`
-  is 13. Rules: [UE4SS assets](imc-ue4ss-assets.md).
+  auto-install, `--with-ue4ss` placement, write-path aliases, loader filter/extraction drop,
+  copy-as-is/contiguous numbering/pure-UE4SS contributor, no-merge bundle children, mirror prune,
+  skipped inner archives, layout matrix, readme notice) have unit gates
+  (`tests/test_ue4ss_units.mjs`, 112 checks; `tests/test_ue4ss_core.mjs`, 194; `tests/test_setup_steps.mjs`,
+  46; `tests/test_pack_container.mjs`, 213) and offline CLI e2e probes
+  (`tests/probe_ue4ss_pack_e2e.mjs`, 267 checks S1-S12; `tests/probe_setup_ue4ss.mjs`, 101;
+  `tests/probe_data_assets_survive.mjs`, 41) running under `temp/` with a sandbox repak and the real
+  dump read-only; never the real game folder. Deploy e2e is `tests/probe_deploy.mjs` (78 checks);
+  the deploy grammar unit gate `tests/test_deploy_command.mjs` is 18, the upload meter gate is
+  `tests/test_deploy_upload_progress.mjs` (28). `tests/test_deploy_upload_transport.mjs` (83:
+  rclone-first/duck/curl args, mapped cloud schemes `s3`/`b2`/`azure`/`smb`/`swift`/`gcs`/... and
+  query-param passthrough, policy, retries, local WebDAV-server E2E, real rclone E2E incl.
+  skip-equal and cached `rclone_dir` resolution) is **SLOW** - only run it when something changed
+  fundamentally with upload (transport, retries, rclone/duck/curl args, credential redaction), not
+  in routine sweeps. The rclone setup installer has
+  `tests/test_setup_rclone.mjs` (94: core URL/cache helpers, info mode, `now` download/extract/
+  verify/reuse/failure paths with a fake SetupHost) and is pinned in `probe_command_help`,
+  `test_command_help`, `test_mcp_server`, `test_config_descriptions`, `test_autocomplete`, and
+  `probe_command_golden --check`. Rules:
+  [UE4SS assets](imc-ue4ss-assets.md).
+- Archive backends (`config.archive_backend`, 0.2.233) have a unit/round-trip gate
+  (`tests/test_archive_backend.mjs`, 56 checks: config grammar, native-first 7z + wasm fallback
+  round trips, `Bun.Archive` zip round trips, AES/wrong-password/corrupt terminal failures,
+  injected native ladders, unsupported-codec handling, backend + `durationMs` timing on
+  extract/list/write/error reports);
+  `tests/probe_zip_extract_e2e.mjs` pins the `extractZip()` wasm branch plus the native calls, and
+  `tests/probe_pack_command_e2e.mjs` V14 uses `sevenzWasmAvailable()`. Rules:
+  [archive backend](imc-archive-backend.md).
 - Spawning probes use `process.execPath` (== `bun`), never a literal runtime name.
 - The AI help session has a unit gate (`tests/test_command_help.mjs`), the `harnesses` launcher
   unit gate (`tests/test_harness_cmd.mjs`: tokenizer, placeholders, `cmd`-array/`&&` chains) and an
@@ -60,7 +84,8 @@ bun tests\<name>.mjs                 # individual test / probe
   new `Then set it up:` steps; `stdin: 'ignore'`) and
   `tests/probe_opencode_cli_e2e.mjs` (internal `opencode_dir` binary wins over desktop; sandboxed
   `opencode_dir` in the overlay so a host install never leaks in; external-only / both / local-only
-  status + short steps).
+  status + short steps). `setup rclone [now]` has its own offline gates: `tests/test_setup_rclone.mjs`
+  (core helpers, info never downloads, `now` download/extract/move/verify, cached reuse, failures).
 - **Offline sandbox probes pin the repo source.** A probe that fabricates caches writes a sandbox
   `config.json` with `app_temp_dir` plus
   `registries: [{type:'rj', url:'', name:'Project Daedalus Mods Database'}]` (empty url = no network;
@@ -133,7 +158,8 @@ batch codes.
   `{schemaVersion, sources, prompts}`.
 - **Setup summary extras**: `engine` only on `setup all`; rich target fields stay in the nested
   summary (`repak --check` `check/installed/pinned/matches`; direct `ue4ss` status,
-  install/uninstall or failure `action`/`code`). Human progress/warnings stay on stderr and
+  install/uninstall or failure `action`/`code`; `--pin`/`--unpin` add `pin`/`pinned`). Human
+  progress/warnings stay on stderr and
   warnings only reach `summary.warnings`.
 - **Pack/repack `--json`** streams `mods` (object rows `{ok, error, name, dir, originInput,
   sourcePakPath?}` in merge order) with closing `ok`/`error` and
@@ -163,8 +189,9 @@ batch codes.
 **Live progress is INTERACTIVE-ONLY**: the activity display is throttled and written to **stderr**
 only when the run is a real interactive console - stdin, stdout and stderr all TTYs, `TERM` not
 `dumb`, and `--json` off (`progressAllowed()` in `core/cli_output.ts`, shared by
-`liveDownloadProgress`/`progressTick`/`progressNote`); it is erased before real stderr output and on
-exit. Streaming downloads
+`liveDownloadProgress`/`progressTick`/`progressNote`); each block update is ONE stderr write that
+moves the cursor back to the block's first row and overwrites in place (no erase-first blank frame),
+and it is erased only right before real stderr output (never after a step finishes). Streaming downloads
 (and the `setup` installers, `imc update` and `setup wiki`) show a two-row pip/uv-style block
 through `liveDownloadProgress(what)` in `app/core/cli_output.ts`:
 
@@ -181,7 +208,7 @@ honored); without color it is plain glyphs. The byte count shows `written/total 
 throttled to 250 ms. The block is erased with cursor-up + erase-line (a single-row activity line
 is blanked the same way) so no scrollback residue remains; `progressDone()` leaves the block and
 adds a newline. Callers: repo mod downloads, the `setup` tool installers (`opencode now`,
-`7zip`, `repak`, `unrealpak`, `ue4ss now`/`--force`), `imc update` self-update downloads and
+`rclone now`, `7zip`, `repak`, `unrealpak`, `ue4ss now`/`--force`), `imc update` self-update downloads and
 `setup wiki`. Non-interactive runs (non-TTY stdin/stdout/stderr, `TERM=dumb`) and `--json` never
 get it (stdout or stderr). `--no-progress` / `IMC_NO_PROGRESS=1` opt out.
 

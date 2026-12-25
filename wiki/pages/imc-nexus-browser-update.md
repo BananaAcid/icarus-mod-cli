@@ -1,14 +1,14 @@
 ---
 type: entity
 area: repos
-updated: 2026-12-20
-sources: [2026-12-04-todo-download-nxm-nexus, app-changelog-2026-12-02, 2026-12-19-json-layout-spec, 2026-12-19-json-layout-spec-extension, 2026-12-19-todos-nexus-update]
+updated: 2026-12-24
+sources: [2026-12-04-todo-download-nxm-nexus, app-changelog-2026-12-02, 2026-12-19-json-layout-spec, 2026-12-19-json-layout-spec-extension, 2026-12-19-todos-nexus-update, 2026-12-19-todos-repacking-with-nxm, 2026-12-24-test-cleanup]
 as-of: 0.2.230
 ---
 
 # NexusMods browser-assisted downloads (`--nexusmods-allow-open`)
 
-Since 0.2.213, a free-account NexusMods download/update that the API refuses (HTTP 403 without a site-minted `nxm://` pair) can be completed with one visible browser click; since 0.2.214 the browser notices, debug diagnostics and final summary are shaped as below, and since 0.2.216 info notices are yellow and written with `process.stderr.write` (never Bun's red `console.error`): only error messages may use red/orange/reddish colors. Since 0.2.230 the same flag is also accepted on repack/pack with inputs, which additionally get an automatic online download fallback on a true local miss (see [repack/pack online fallback](#repackpack-online-fallback-02230)). This page is the home for `--nexusmods-allow-open` / `-n`, the browser capture contract, the dedicated profile and the `@file:` / `@type:` selectors. Operand grammar and credentials: [Nexus link operands](imc-nexus-links.md); selector grammar: [search and selectors](imc-search-selectors.md).
+Since 0.2.213, a free-account NexusMods download/update that the API refuses (HTTP 403 without a site-minted `nxm://` pair) can be completed with one visible browser click; since 0.2.214 the browser notices, debug diagnostics and final summary are shaped as below, and since 0.2.216 info notices are yellow and written with `process.stderr.write` (never Bun's red `console.error`): only error messages may use red/orange/reddish colors. Since 0.2.230 the same flag is also accepted on repack/pack with inputs, which additionally get an automatic online download fallback on a true local miss (see [repack/pack online fallback](#repackpack-online-fallback-02230)). This page is the home for `--nexusmods-allow-open` / `-n`, the browser capture contract, the dedicated profile and the `@file:` / `@type:` selectors. Operand grammar and credentials: [Nexus link operands](imc-nexus-links.md); selector grammar: [search and selectors](imc-search-selectors.md); module map: codemap (not published).
 
 ## Flag grammar and scope
 
@@ -117,6 +117,8 @@ A downloaded Nexus `nmr` sidecar keeps `files.nexus: nexus://<domain>/<id>` and 
 - **Merged-pack constituents.** `RepackExpansionContext.online` is carried through nested expansion (`expandRepackSource`) and `resolveConstituentHit`; unpinned constituents fall back online on a true miss (the exmod shipped-row fallback still applies when online fails), pinned constituents pass no online option and never auto-download a different version.
 - **JSON.** Download lines go through the existing repack console capture: stdout stays the repack document, stderr carries progress/warnings, warnings still land in `summary.warnings`; a failed first input still closes with `PACK_FAILED`.
 
+Retired plan (verbatim, 0.2.230): 2026-12-19-todos-repacking-with-nxm.
+
 ## Browser error messages
 
 | condition | message |
@@ -132,6 +134,6 @@ A downloaded Nexus `nmr` sidecar keeps `files.nexus: nexus://<domain>/<id>` and 
 
 ## Record and tests
 
-Retired-plan divergences, the still-open manual acceptance items, the test/probe counts and the
-sources: [NexusMods browser update record](imc-nexus-browser-update-record.md).
+Retired-plan divergences, the manual live-acceptance script/results and remaining gaps, the
+test/probe counts and the sources: [NexusMods browser update record](imc-nexus-browser-update-record.md).
 

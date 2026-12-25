@@ -1,9 +1,9 @@
 ---
 type: entity
 area: build
-updated: 2026-12-18
+updated: 2026-12-25
 sources: [app-agents-md-2026-12-02, app-changelog-2026-12-02]
-as-of: 0.2.206
+as-of: 0.3.242
 ---
 
 # Build, versioning and file discipline
@@ -14,12 +14,13 @@ as-of: 0.2.206
 exactly 1 on **every git commit that adds, reworks or removes a feature**, independently of the
 first two. It never decreases; `x.x` moves only by explicit decision.
 
-- **Current prefix is `0.2`** (user decision 2026-12-10; it was `0.1` from 2026-11-21). The project
-  is pre-1.0 — do **not** "restore" a `1.0.x` prefix.
+- **Current prefix is `0.3`** (user decision 2026-12-24; `0.2` from 2026-12-10, `0.1` from
+  2026-11-21). The project is pre-1.0 — do **not** "restore" a `1.0.x` prefix.
 - **Released builds**: `v0.1.60` (preview, 2026-11-21), `v0.1.100` (2026-11-30), `v0.2.191`
-  (pre-release, 2026-12-16) and `v0.2.199` (pre-release, 2026-12-16; Windows x64 + Linux x64 and
-  arm64 zips). Every other number, the `1.0.x` ones included, was unreleased development state.
-  Older notes that say "`v0.1.60` is the only release" predate `v0.1.100` - see
+  (pre-release, 2026-12-16), `v0.2.199` (pre-release, 2026-12-16), `v0.2.231` (pre-release,
+  2026-12-20) and `v0.3.242` (pre-release, 2026-12-25; Windows x64 + Linux x64 and arm64 zips
+  since `v0.2.199`). Every other number, the `1.0.x` ones included, was unreleased development
+  state. Older notes that say "`v0.1.60` is the only release" predate `v0.1.100` - see
   imc-changelog (archive not published). All releases are pre-releases
   (`/releases/latest` 404s).
 - **History**: up to `1.0.0.48` the scheme was 4-part `x.x.x.<build>`; `1.0.0.48` → `1.0.49` dropped
