@@ -134,6 +134,7 @@ It creates merged mods compatible to [Jimk72/Icarus-Mod-Manager](https://github.
 - 🗹 **extensively** reworked `--json` surface: mostly same json shapes, and errors should not exit abruptly but finish the json output
 - 🗹 documented commands `--json` example output in [JSONOUTPUT.README.md](JSONOUTPUT.README.md)
 - 🗹 optinal detailed deployment readme containing all mods readmes
+</details>
 
 ▼ **0.3.242**
 <br>Highlight: **UE4SS packing with mods, UE4SS deployable locally and to remote targets, better --help**
@@ -152,7 +153,6 @@ It creates merged mods compatible to [Jimk72/Icarus-Mod-Manager](https://github.
 - 🗹 auto complete shell scripts installation (completes commands, subcommands, fixed values, --options)
 - 🗹 deploy logic got super slow - needs to be fixed
 - 🗹 added support for rclone, a way faster substitute for cyberduck cli (and less install problems on windows)
-</details>
 
 ▼ >0.3.242 *WiP*
 <br>Highlight: TUI
