@@ -115,7 +115,10 @@ It creates merged mods compatible to [Jimk72/Icarus-Mod-Manager](https://github.
 - 🗹 internal OpenCode installation (`imc setup opencode now`)
 </details>
 
-▼ 0.3.242
+
+<details>
+<summary>0.2.231</summary>
+ 
 <br>Highlight: **UE4SS, NexusMods auth, --json output**
 - 🗹 **UE4SS** (for UE4 + UE5) support and UE4SS mods support
 - 🗹 mod search with image output
@@ -132,7 +135,7 @@ It creates merged mods compatible to [Jimk72/Icarus-Mod-Manager](https://github.
 - 🗹 documented commands `--json` example output in [JSONOUTPUT.README.md](JSONOUTPUT.README.md)
 - 🗹 optinal detailed deployment readme containing all mods readmes
 
-▼ **> 0.2.231**
+▼ **0.3.242**
 <br>Highlight: **UE4SS packing with mods, UE4SS deployable locally and to remote targets, better --help**
 - 🗹 UE4SS containing mods -> packing and deploying (compatibility to Starlink at least)
      - 🗹 UE4SS folder structure in packed mods finalized
@@ -149,8 +152,9 @@ It creates merged mods compatible to [Jimk72/Icarus-Mod-Manager](https://github.
 - 🗹 auto complete shell scripts installation (completes commands, subcommands, fixed values, --options)
 - 🗹 deploy logic got super slow - needs to be fixed
 - 🗹 added support for rclone, a way faster substitute for cyberduck cli (and less install problems on windows)
+</details>
 
-▼ 0.3.242 *WiP*
+▼ >0.3.242 *WiP*
 <br>Highlight: TUI
 - ☐ a TUI
 - ☐ bugfixing
