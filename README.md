@@ -147,7 +147,8 @@ It creates merged mods compatible to [Jimk72/Icarus-Mod-Manager](https://github.
 - 🗹 Cleanup Backlog / duplicate code removals
 - 🗹 integrated 7zip variant, for several times faster packing speed, use `imc setup 7zip`
 - 🗹 auto complete shell scripts installation (completes commands, subcommands, fixed values, --options)
-- ☐ deploy logic got super slow - needs to be fixed
+- 🗹 deploy logic got super slow - needs to be fixed
+- 🗹 added support for rclone, a way faster substitute for cyberduck cli (and less install problems on windows)
 
 ▼ **future options**
 - ☐ a TUI
