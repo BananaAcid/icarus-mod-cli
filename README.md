@@ -134,7 +134,7 @@ It creates merged mods compatible to [Jimk72/Icarus-Mod-Manager](https://github.
 
 ▼ **> 0.2.231** *WiP*
 <br>Highlight: **UE4SS packing with mods, UE4SS deployable locally and to remote targets, better --help**
-- ☐ UE4SS containing mods -> packing and deploying (compatibility to Starlink at least)
+- 🗹 UE4SS containing mods -> packing and deploying (compatibility to Starlink at least)
      - 🗹 UE4SS folder structure in packed mods finalized
      - 🗹 UE4SS installation on demand
      - 🗹 UE4SS version handling & updating
@@ -144,9 +144,10 @@ It creates merged mods compatible to [Jimk72/Icarus-Mod-Manager](https://github.
 - 🗹 --help output cleanup / part 2
 - 🗹 --help output cleanup / part 3 (restructure/unify display of defaults and enums)
 - 🗹 --help supports showing only help for specific part: `imc --help [<command|--option>]` to just spit out the usage and options line from help (or multiline) regarding the command
-- ☐ Cleanup Backlog / duplicate code removals
+- 🗹 Cleanup Backlog / duplicate code removals
 - 🗹 integrated 7zip variant, for several times faster packing speed, use `imc setup 7zip`
 - 🗹 auto complete shell scripts installation (completes commands, subcommands, fixed values, --options)
+- ☐ deploy logic got super slow - needs to be fixed
 
 ▼ **future options**
 - ☐ a TUI
