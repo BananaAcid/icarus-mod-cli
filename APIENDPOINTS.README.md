@@ -403,7 +403,7 @@ shown; arrays become repeatable flags; `filters` becomes repeated `-f`.
 
 | tool | CLI it runs | arguments |
 | --- | --- | --- |
-| `imc_help` | `--help` | none |
+| `imc_help` | `--help [topic]` | `topic` (optional command or `--option`, prints only that entry block) |
 | `imc_version` | `--version` | none |
 | `imc_config` | `config` | `descriptions`, `initial`, `json` |
 | `imc_week` | `week` | `json` |
@@ -419,9 +419,9 @@ shown; arrays become repeatable flags; `filters` becomes repeated `-f`.
 | `imc_mods_pin` | `mods pin/unpin [mods...]` | `action`, `mods`, `permanent`, `json` |
 | `imc_unpack` | `unpack <mod>` | `mod` (required), `out`, `unpacker`, `filters`, `json` |
 | `imc_pack` | `<mods...>` (pack/merge) | `mods`, `out`, `deploy`, `week`, `data`, `modlist`, `force`, `forceUassets`, `forceReorder`, `mergeUassets`, `recoverable`, `recoverDataOnly`, `id`, `nexusmodsAllowOpen`, `filters`, `json` |
-| `imc_pack_container` | `pack <mods...> --type <t>` (container, no `.pak`) | `mods` (required), `type` (required), `container`, `name`, `id`, `withData`, `out`, `week`, `modlist`, `force`, `forceUassets`, `forceReorder`, `mergeUassets`, `nexusmodsAllowOpen`, `json` |
+| `imc_pack_container` | `pack <mods...> (--type <t> \| --preset <name>)` (container, no `.pak`) | `mods` (required), `preset`, `type` (one of `preset`/`type`), `container`, `name`, `id`, `withData`, `withPath`, `withUe4ss`, `out`, `week`, `modlist`, `force`, `forceUassets`, `forceReorder`, `mergeUassets`, `nexusmodsAllowOpen`, `json` |
 | `imc_convert` | `convert <mod>` | `mod` (required), `week`, `depot`, `manifest`, `steamUser`, `fresh`, `format`, `diff`, `out`, `id`, `verify`, `force`, `json` |
-| `imc_setup` | `setup <target>` | `target` (required), `week`, `depot`, `now`, `latest`, `force`, `check`, `unregister`, `dryRun`, `json` |
+| `imc_setup` | `setup <target>` | `target` (required), `week`, `depot`, `version`, `pin`, `unpin`, `now`, `latest`, `force`, `check`, `uninstall`, `unregister`, `dryRun`, `json` |
 | `imc_update` | `update [version]` | `version`, `preRelease`, `json` |
 | `imc_ai_help_session` | `help` / `ai` | `command`, `question`, `editId`, `prompts`, `json` |
 | `imc_run` | arbitrary argv | `args` (required), `json`, `cwd`, `timeoutMs` |
@@ -430,12 +430,18 @@ Enum/format values:
 
 - `unpacker`: `"repak"` or `"unrealpak"`.
 - `format`: `"auto"` (default), `"patch"` or `"exmod"`.
+- `preset` (`imc_pack_container`): `"jkimm"` (alias `"exmod"`) = `exmod` + `exmodz`,
+  `"cfimm"` (alias `"patch"`) = `patch` + `patchzip`, `"slimm"` (alias `"bundle"`) = `bundle` +
+  `bundlezip`, `"imcmm"` (alias `"modpack"`) = `patch` + `modpack7z` (case-insensitive; an explicit
+  `type`/`container` overrides the preset field; `type` or `preset` is required).
 - `type` (`imc_pack_container`): `"exmod"`, `"mixed"`, `"minimal"`, `"none"`/`"false"`, `"patch"`
-  or `"bundle"` (required; content/layout).
+  or `"bundle"` (content/layout; required unless `preset` is given; overrides the preset type).
 - `container` (`imc_pack_container`): `"exmodz"`, `"zip"`, `"patchzip"`, `"bundlezip"`,
   `"modpackz"`, `"patch7z"`, `"modpack7z"` or `"7z"` (envelope only; default `exmod` → `exmodz`,
-  `patch` → `patchzip`, `none|minimal|mixed` → `modpackz`, `bundle` → `bundlezip`; `type: "bundle"`
-  and `container: "bundlezip"` pair only with each other; 7z envelopes need 7-Zip).
+  `patch` → `patchzip`, `none|minimal|mixed` → `modpackz`, `bundle` → `bundlezip`; explicit
+  `container` overrides the preset envelope; `type: "bundle"`
+  and `container: "bundlezip"` pair only with each other; 7z envelopes try installed 7-Zip first
+  with the embedded 7z wasm fallback; `archive_backend: "native"` needs 7-Zip).
 - `diff` (`imc_convert`): `"auto"` (default), `"forward"` or `"2way"`.
 - `action`: `"pin"` (default) or `"unpin"`.
 - `nexusmodsAllowOpen` (`imc_mods_download` with `mods`, `imc_mods_update` with names or
@@ -453,16 +459,32 @@ Enum/format values:
   `imc convert`, no-input `imc pack` and other commands.
 - `command` (`imc_ai_help_session`): `"help"` (default) or `"ai"`.
 - `setup.target`: `7zip`, `repak`, `unrealpak`, `ue4ss`, `uassetapi`, `data`, `specs`, `registry.json`,
-  `repos`, `mods`, `migrate`, `mergeoptions`, `imc-handler`, `opencode`, `duckcli`, `wiki`, `all`.
-  `wiki` downloads the repo wiki into `<app_temp_dir>\wiki` for local help docs (reused unless
-  `force: true`; info-only inside `all`).
-- `now` (`imc_setup`): valid with `target: "opencode"` or `"ue4ss"` only (appends `now`; any other
-  target is refused). `opencode`: installs the pinned internal OpenCode into `opencode_dir`, proves
-  its local config is loaded, and runs the functional check instead of printing instructions (`force:
-  true` with `opencode` requires `now`). `ue4ss`: installs/repairs the pinned UE4SS 4.0.0 core
-  (`force: false`, so an unmanaged/partial v4 install is refused exit `3` unless `force: true` is
-  also given); `now` cannot be combined with `uninstall`. Without `now`, `setup ue4ss` only prints
-  status + help.
+  `repos`, `mods`, `migrate`, `mergeoptions`, `imc-handler`, `opencode`, `rclone`, `duckcli`, `wiki`, `all`.
+  `rclone` and `duckcli` print the deploy upload-helper info/instructions and never install unless
+  `now: true` (valid with `rclone` only): `rclone now` downloads the pinned rclone release into
+  `rclone_dir` (`<rclone_dir>/rclone(.exe)`, reused when its version matches the pin) for `imc deploy`
+  (which uses a PATH rclone first, then this cached copy, for `ftp/ftps/dav/davs` and mapped cloud
+  schemes `s3`, `b2`, `azure`, `smb`, `swift`, `gcs`, `qingstor`, `onedrive`, `dropbox`, `drive`,
+  `pcloud`, `mega`, with `duck` as fallback); `rclone` is part of `all` (never
+  downloads there; already-installed targets print only the short status), `duckcli` is direct-only
+  and never installs. `wiki` downloads the repo wiki into `<app_temp_dir>\wiki` for local help docs
+  (reused unless `force: true`; info-only inside `all`).
+- `now` (`imc_setup`): valid with `target: "opencode"` or `target: "rclone"` only (appends `now`; any
+  other target, including `ue4ss` and `duckcli`, is refused). With `opencode`: installs the pinned
+  internal OpenCode into `opencode_dir`, proves its local config is loaded, and runs the functional
+  check instead of printing instructions (`force: true` with `opencode` requires `now`). With
+  `rclone`: downloads the pinned official rclone release into `rclone_dir` (`rclone(.exe)`), verifies
+  `rclone version` against the pin, and reuses a matching cached copy; `imc deploy` then resolves it
+  automatically after PATH. `force`/`latest` are refused with `rclone`. Without `now`, `setup ue4ss`
+  only prints status + help; `setup ue4ss` installs via `version`, `force`, `pin` or `unpin`.
+- `version` (`imc_setup`): `target: "ue4ss"` only: `"latest"` or an x.y.z version (leading `v`
+  accepted; unknown versions exit 1 listing available releases), appended as the `setup ue4ss`
+  operand; cannot be combined with `uninstall`.
+- `pin` / `unpin` (`imc_setup`): `target: "ue4ss"` only. `pin: true` installs the installed core
+  version (latest when none) or `version`, and pins it in `ue4ss_core_version`. `unpin: true`
+  clears the pin and installs latest (or `version`; with `uninstall: true` clears the pin after
+  removal). `pin` and `unpin` cannot be combined; `pin` cannot be combined with `uninstall`; both
+  refused on other targets.
 - `latest` (`imc_setup`): only valid with `target: "opencode"` and `now: true` (appends `--latest`
   before `--force`; ignores the pin and installs the latest stable OpenCode release from GitHub,
   reusing an existing binary only when its version matches the latest tag); otherwise refused.
@@ -558,6 +580,9 @@ complete object.
 { "name": "imc_pack_container", "arguments": { "mods": ["ModA"], "type": "none", "withData": true } }
 { "name": "imc_pack_container", "arguments": { "mods": ["ModA"], "type": "exmod", "out": "temp/dist/ModA.EXMODZ" } }
 { "name": "imc_pack_container", "arguments": { "mods": ["ModA", "ModB"], "type": "bundle" } }
+{ "name": "imc_pack_container", "arguments": { "mods": ["ModA"], "preset": "slimm" } }
+{ "name": "imc_pack_container", "arguments": { "mods": ["ModA"], "type": "mixed", "withUe4ss": true } }
+{ "name": "imc_pack_container", "arguments": { "mods": ["ModA"], "type": "mixed", "withPath": true, "withUe4ss": "4.0.0" } }
 { "name": "imc_convert", "arguments": { "mod": "MyTableMod", "format": "exmod" } }
 { "name": "imc_convert", "arguments": { "mod": "MyTableMod" } }
 { "name": "imc_convert", "arguments": { "mod": "MyMixedMod", "format": "auto" } }
@@ -581,31 +606,44 @@ browser click; premium/API-key downloads work without it. `recoverable` takes
 `"minimal"`, `"exmod"`, `"mixed"`, or `"patch"` (explicit only: the merged pak plus a flat
 CrystalFerrai `.patch` set at the content root). `recoverDataOnly` is refused with
 `recoverable: "patch"`. `--edit` is not available over
-MCP. `imc_pack_container` is the container path (`imc pack <mods> --type <t>`): one merge (or, for
-`type: "bundle"`, no merge: numbered per-mod archives + root UE4SS folders + `.bundle.json`), no
-`.pak`, no deploy, no pak tool. `type` is required and never auto; `container` picks only the
+MCP. `imc_pack_container` is the container path (`imc pack <mods> (--type <t> | --preset <name>)`):
+one merge (or, for `type: "bundle"`, no merge: numbered per-mod archives + root `ue4ss/Mods/<Name>/`
+folders + `.bundle.json`), no `.pak`, no deploy, no pak tool. `preset` expands to a mod-manager type +
+container pair (`jkimm`/`exmod`, `cfimm`/`patch`, `slimm`/`bundle`, `imcmm`/`modpack`;
+case-insensitive), with an explicit `type`/`container` overriding only its own field; `type` or
+`preset` is required (`type` is never auto), and `container` picks only the
 envelope (any token with any normal type, `bundle` ↔ `bundlezip` only; default per type; 7z
-envelopes require 7-Zip or exit `3`). `out` ending in `\` or `/` is a directory (gets
+envelopes try installed 7-Zip first with the embedded 7z wasm fallback, and need 7-Zip with
+`archive_backend: "native"` or exit `3`). `out` ending in `\` or `/` is a directory (gets
 `<name><container-ext>`); any other `out` is a file kept verbatim (container ext appended only when
 the basename has none; a disagreeing ext warns in `warnings[]`); `withData` adds the merged
-`data/**/*.json` dumps. UE4SS component folders of any input ship at root `ue4ss/<Name>/` (normal
-containers) or root `<Name>/` (bundle), never inside `Paks/`, `_imc/` or the EXMOD spec; differing
+`data/**/*.json` dumps. UE4SS component folders of any input ship at `ue4ss/Mods/<Name>/` (normal
+containers and bundle root; `Icarus/Binaries/Win64/ue4ss/Mods/<Name>/` with `withPath`), never
+inside `Paks/`, `_imc/` or the EXMOD spec; differing
 same-name folders keep the first in rank order and are listed in `conflicts`. A folder that directly
 contains `Scripts/*.lua` and/or `dlls/*.dll` is a root component (zero payload, no `.EXMOD`
-synthesis, the whole folder ships as the component; `data`/`_imc`/`ue4ss`/`ue4ss mods`/loader
-folder/framework mod names excluded). A table the type
+synthesis, the whole folder ships as the component; `data`/`_imc`/`ue4ss`/`ue4ss mods`/
+`_ue4ss_install`/loader folder/framework mod names excluded). `withUe4ss` includes the verified
+official UE4SS core (`true` = latest or `"latest"`, or a version such as `"4.0.3"` / `"v4.0.3"`):
+`exmod` puts the extracted core (`dwmapi.dll` + `ue4ss/`) at the container root, other types
+(`minimal`/`mixed`/`patch`/`bundle`) put the release zip in `_ue4ss_install/<asset>`; with
+`withPath` it lands under `Icarus/Binaries/Win64/`. A table the type
 cannot express fails the call with exit `3` unless `withData` ships the dump; a bundle with no
 archive or component exits `3`. Result data is the streamed document `{mods, ok, error,
 summary}` where each `mods` row is an object `{ok, error, name, dir, originInput, sourcePakPath?}`
-and `summary` is `{type, name, container, containerType, ext, entries, bytes, withData,
-week, delta, ue4ss[], total, conflicts?, warnings[]}`;
+and `summary` is `{type, name, container, containerType, ext, entries, bytes, backend,
+durationMs, withData, week, delta, ue4ss[], core, total, conflicts?, warnings[]}` (`backend`/`durationMs` =
+archive writer backend and elapsed ms; `null` on failure; backend labels are `7z-binary`, `7z-inbuild`,
+`zip-inbuild` and `zip-native-<binary>` such as `zip-native-tar`/`zip-native-unzip`/`zip-native-bsdtar`/`zip-native-zip`);
 `containerType` is the selected container token and `ext` is the actual output extension; `ue4ss` is
-`[{name, kind, folder, entries}]`; `total` is the input count; bundles add
+`[{name, kind, folder, entries}]`; `core` is the `withUe4ss` summary
+`{version, asset, placement, folder, entry, verified, sha256}` or `null`; `total` is the input count; bundles add
 `summary.bundle: {mods, file, archives}` and always include
 `summary.conflicts: []` with `delta: null`. A pack failure closes the stream with `ok:false`,
 `error: ["abort","PACK_FAILED", ...]`, `mods: []` and `summary.container: null` (with `summary.total`). `imc_mods_extract` routes `.bundle.zip` as an archive,
-normalizes UE4SS folders to `ue4ss/<Name>/`, writes `.imc-import.json`, and adds `ue4ss` to its
-per-name and summary JSON. `imc_convert` takes exactly one mod; `week` and `depot` are mutually exclusive, `depot` takes a
+normalizes UE4SS folders to `ue4ss/Mods/<Name>/` (old `ue4ss/<Name>/` accepted on read), writes `.imc-import.json`, and adds `ue4ss` plus the
+extraction `backend`/`durationMs` to its per-name and summary JSON (`summary.durationMs` = total
+run time). `imc_unpack` returns `{ok, error, summary:{outDir, target, backend, durationMs}}`. `imc_convert` takes exactly one mod; `week` and `depot` are mutually exclusive, `depot` takes a
 listing number or a folder, and no base flag means the installed build. `--base` no longer exists.
 `format` is `auto` (default)/`patch`/`exmod`. `auto` decides the table half once: an
 EXMOD-expressible mod writes one `<mod>.EXMOD` per source (no `.patch`, no `mod.info`), otherwise the
@@ -638,11 +676,14 @@ table.
 { "name": "imc_setup", "arguments": { "target": "imc-handler", "dryRun": true } }
 { "name": "imc_setup", "arguments": { "target": "imc-handler", "unregister": true } }
 { "name": "imc_setup", "arguments": { "target": "ue4ss" } }
-{ "name": "imc_setup", "arguments": { "target": "ue4ss", "now": true } }
-{ "name": "imc_setup", "arguments": { "target": "ue4ss", "now": true, "force": true } }
+{ "name": "imc_setup", "arguments": { "target": "ue4ss", "version": "latest" } }
+{ "name": "imc_setup", "arguments": { "target": "ue4ss", "version": "4.0.0", "force": true } }
 { "name": "imc_setup", "arguments": { "target": "ue4ss", "force": true } }
+{ "name": "imc_setup", "arguments": { "target": "ue4ss", "version": "4.0.0", "pin": true } }
+{ "name": "imc_setup", "arguments": { "target": "ue4ss", "unpin": true } }
 { "name": "imc_setup", "arguments": { "target": "ue4ss", "uninstall": true } }
 { "name": "imc_setup", "arguments": { "target": "ue4ss", "force": true, "uninstall": true } }
+{ "name": "imc_setup", "arguments": { "target": "ue4ss", "unpin": true, "uninstall": true } }
 { "name": "imc_update", "arguments": {} }
 { "name": "imc_update", "arguments": { "version": "latest", "preRelease": true } }
 { "name": "imc_ai_help_session", "arguments": { "command": "help" } }
@@ -656,21 +697,23 @@ table.
 - `imc_setup` JSON is the streamed `steps` document: each row is `{ok, error, name, details}` (with
   `details` = the string list of human lines logged while that step ran), and the closing `summary`
   carries `target`, `total` (number of step rows), `warnings` and target-specific extras (`engine`
-  on `setup all`).
+  on `setup all`; direct `ue4ss` install report fields include the ZIP extraction
+  `backend`/`durationMs`). `imc_update` install results include `backend`/`durationMs` (null for a
+  bare executable release or no-op).
 - `force` is accepted only by `setup data`, `setup all`, `setup repak`, `setup wiki`, `setup ue4ss` and
   `setup opencode now`; other targets reject it. For `setup data`/`all` it always re-extracts the
   complete game data. An explicit `setup data`
   without `force` also leaves a full dump (a current dump is reused; a direct-mode marker is not
   data), while `setup all` stays marker-only in direct mode. `setup wiki` reuses an existing local
-  wiki unless `force: true` refreshes it. For `setup ue4ss`, `force: true` (with or without `now`)
-  installs/reinstalls/repairs the pinned UE4SS 4.0.0 core and replaces an unmanaged/partial v4
+  wiki unless `force: true` refreshes it. For `setup ue4ss`, `force: true` installs/reinstalls/
+  repairs the pinned (or `version`, else latest) UE4SS core and replaces an unmanaged/partial v4
   install after a backup; with `uninstall: true` it also removes an unmanaged/partial v4 install.
-  `force: true` alone (without `now`) is the original install mode; `now: true` alone
-  installs/repairs with `force: false` and refuses unmanaged/partial files exit `3`.
+  `version`/`force`/`pin`/`unpin` without a version are install modes; a bare `setup ue4ss` only
+  reports status/help; an install without `force: true` refuses unmanaged/partial files exit `3`.
 - `check` is `setup repak` only (read-only; do not combine with `force`).
 - `uninstall` is `setup ue4ss` only: remove the IMC-managed UE4SS v4 core (backup first, `dwmapi.dll`
   first, user mods and player-modified settings kept; unmanaged/partial needs `force: true` too) and
-  cannot be combined with `now` (refused). Direct `setup ue4ss` JSON is its own
+  cannot be combined with `pin` or a version operand (refused). Direct `setup ue4ss` JSON is its own
   `COMMANDS.README.md` § setup for the fields and exit codes `0`/`1`/`3`.
 - `unregister` / `dryRun` are `setup imc-handler` only.
 - `imc_update` with no `version` lists releases. A source run reports instead of replacing itself.
@@ -684,6 +727,7 @@ table.
 ```json
 { "name": "imc_run", "arguments": { "args": ["mods", "download", "Teleporter"] } }
 { "name": "imc_run", "arguments": { "args": ["convert", "MyMod", "--format", "exmod"], "cwd": "temp/sandbox" } }
+{ "name": "imc_run", "arguments": { "args": ["deploy", "MyMod.MODPACK7z", "--verbatim", "--target", "temp/web"] } }
 { "name": "imc_run", "arguments": { "args": ["--help"] } }
 { "name": "imc_run", "arguments": { "args": ["mods", "update", "all"], "timeoutMs": 600000 } }
 ```
@@ -691,7 +735,8 @@ table.
 `args` is the complete argv **after** the binary name. `--json` is appended unless
 `"json": false` (informational heads excepted). `cwd` and `timeoutMs` are per-call; a timeout kills
 the child and appends `[timed out after <n> ms]` to stderr. Refused with a tool error:
-`args[0] == "start"` and any `--edit`.
+`args[0] == "start"` and any `--edit`. There is no typed `imc_deploy` tool: `imc deploy`
+(including `--verbatim` uploads of an already packed mod file) runs through `imc_run`.
 
 ---
 
@@ -757,7 +802,7 @@ Call it with `"json": false`:
 | transport (bad JSON, wrong path, bad origin) | HTTP 4xx, JSON-RPC error or text |
 
 Examples of the middle row: `imc_unpack` without `mod`, `imc_setup` without `target`,
-`imc_pack_container` without `type`, `imc_mods_pin` with `permanent` + `unpin`, `imc_run` with an
+`imc_pack_container` without `type` or `preset`, `imc_mods_pin` with `permanent` + `unpin`, `imc_run` with an
 empty `args` or `start`.
 
 An invalid setup target such as `"bogus"` is **not** an argv-builder error: it reaches the CLI and
@@ -1406,15 +1451,19 @@ with `IMC_UPDATE_API` (default `https://api.github.com`).
 | 7-Zip 26.06 (Linux x64, arm64, x86, arm) | `.../26.06/7z2606-linux-x64.tar.xz`, `.../7z2606-linux-arm64.tar.xz`, `.../7z2606-linux-x86.tar.xz`, `.../7z2606-linux-arm.tar.xz` |
 | 7-Zip 26.06 (macOS arm64, x64) | `.../26.06/7z2606-mac.tar.xz`, `.../7z2606-mac-x64.tar.xz` |
 | UnrealPak | `https://github.com/Jimk72/Icarus_Software/raw/main/UnrealPak.zip` |
-| UE4SS v4.0.0 (Windows x64) | `https://github.com/UE4SS-RE/RE-UE4SS/releases/download/v4.0.0/UE4SS_v4.0.0.zip` (size 8,758,673 B, SHA-256 `251AD0D1381A241750E036F5918CBF2B5D7EC58EBC608CB2DD09D459D0C81E45`) |
+| UE4SS v4.0.0 (Windows x64) | built-in verified release / offline fallback for `latest`: `https://github.com/UE4SS-RE/RE-UE4SS/releases/download/v4.0.0/UE4SS_v4.0.0.zip` (size 8,758,673 B, SHA-256 `251AD0D1381A241750E036F5918CBF2B5D7EC58EBC608CB2DD09D459D0C81E45`); other/latest releases resolve dynamically from the GitHub releases API |
 
 `setup repak` and `setup 7zip` download the pinned asset for the current OS/arch into the app temp
-folder. `setup ue4ss now` / `setup ue4ss --force` downloads the pinned `UE4SS_v4.0.0.zip` from the
-official GitHub release into the app temp folder and verifies its pinned size and SHA-256 before
-staging.
+folder (`setup 7zip` is the external 7-Zip tried first for 7z archives in the default
+`archive_backend="wasm"` - the embedded 7z wasm handles them when 7-Zip is missing/fails - and is
+required by `archive_backend="native"`). `setup ue4ss [latest|<version>]` resolves the requested release dynamically from GitHub
+(`latest` with the built-in verified `UE4SS_v4.0.0.zip` as offline fallback; a concrete version via
+the `v<version>` tag; unknown versions exit 1 listing the available releases) into the app temp
+folder, verifying the pinned size/SHA-256 for 4.0.0 and layout + observed SHA-256 for other releases
+before staging.
 repak v0.2.3 publishes nothing for macOS or arm64, so those platforms fall back to UnrealPak
 or report the unsupported target. `setup repak`, `setup 7zip`, `setup opencode now`,
-`setup unrealpak` and `setup ue4ss now`/`--force` stream to disk and show the same live
+`setup unrealpak` and `setup ue4ss` installs stream to disk and show the same live
 `Downloading <tool> (<total> MB)` stderr progress block as `imc mods download` on an
 interactive TTY (stdin, stdout and stderr all real non-dumb terminals, not `--json`; a two-row pip/uv-style bar with `written/total MB`, speed and elapsed;
 `Downloading UE4SS <ver>` for `setup ue4ss`; `--no-progress` /

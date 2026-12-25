@@ -45,7 +45,9 @@ The Command column links to the detailed section below.
 | [Help prompts](#json-help-prompts) | `imc help --prompts --json` | single, pretty | — |
 
 Exceptions: `imc -v` / `--version` always prints the plain version line, `imc -h` / `--help`
-prints the text help, and `imc start` runs the MCP server (JSON-RPC, not this layout).
+prints the text help (with an optional `<command|--option>` topic: only that block, or on an
+unknown topic a JSON error document when `--json` is present), and `imc start` runs the MCP server
+(JSON-RPC, not this layout).
 
 ## Document layout
 
@@ -208,7 +210,12 @@ free-account NexusMods 403 without `--nexusmods-allow-open` reports the needs-fl
 ### 🟡 `imc setup <target> --json`
 
 Example: `imc setup specs --json`, `imc setup all --json`. Streams `steps` for every target
-including `setup all`. Exit `0` success, `3` failure (or check mismatch). `error` is `null` or
+including `setup all` (the `setup all` chain carries the informational `rclone`, `wiki`, `autocomplete` and
+`nxm-handler` rows; `duckcli` is never part of `setup all`). `setup rclone now` downloads the pinned rclone into
+`rclone_dir` and reports a download/unpack/verify failure as a failed `rclone` step row (exit `3`). `imc setup autocomplete --show` is the one exception: it prints a raw
+completion script and refuses `--json` (exit `1`); without `--show`, `setup autocomplete` streams
+the same document and its `details` carry the wrote/already-up-to-date script and profile lines.
+Exit `0` success, `3` failure (or check mismatch). `error` is `null` or
 `["abort","SETUP_<STEP_UPPER_SNAKE>_FAILED","…"]` (fallback `SETUP_FAILED`). No top-level
 `target`/`warnings`/`engine`. Every step row carries `details: string[]` — the human lines logged
 while that step ran (same text as stderr), in order. Lines logged after the step loop (setup-all
@@ -244,7 +251,8 @@ Setup failure:
 
 Summary: `...ctx.resultExtra` (target-specific report fields, e.g. `repak --check` `check`,
 `installed`, `pinned`, `matches`; `ue4ss` status/install/uninstall fields or `action`/`code` on
-failure), `target`, `total` (number of step rows), `warnings`, and `engine` only on `setup all`.
+failure - the direct `ue4ss` install report includes the ZIP extraction `backend`/`durationMs`),
+`target`, `total` (number of step rows), `warnings`, and `engine` only on `setup all`.
 
 <a id="json-mods-download"></a>
 
@@ -285,19 +293,20 @@ all failed, `2` partial.
 
 ```json
 {"mods": [
-{"ok":true,"error":null,"name":"DemoMod","dir":"C:\\imc-demo\\extracted\\DemoMod","ue4ss":[]}
+{"ok":true,"error":null,"name":"DemoMod","dir":"C:\\imc-demo\\extracted\\DemoMod","ue4ss":[],"backend":"zip-inbuild","durationMs":12}
 ,
-{"ok":false,"error":["error","MOD_NOT_FOUND","No downloaded file found for: MissingMod (expected in C:\\imc-demo\\downloads )"],"name":"MissingMod","dir":null,"ue4ss":[]}
+{"ok":false,"error":["error","MOD_NOT_FOUND","No downloaded file found for: MissingMod (expected in C:\\imc-demo\\downloads )"],"name":"MissingMod","dir":null,"ue4ss":[],"backend":null,"durationMs":null}
 ],
 "ok": false,
 "error": null,
 "summary":
-{"extracted":1,"failed":1,"total":2}
-}
+{"extracted":1,"failed":1,"total":2,"durationMs":18}
 ```
 
-Row fields: `ok`, `error`, `name`, `dir`, `ue4ss`. Summary: `ok` (`failed === 0`), `error`
-(`null`), `extracted`, `failed`, `total`.
+Row fields: `ok`, `error`, `name`, `dir`, `ue4ss`, `backend` (extraction backend used, or `null` when
+extraction never ran), `durationMs` (extraction time in ms, or `null`). Summary: `ok`
+(`failed === 0`), `error` (`null`), `extracted`, `failed`, `total`, `durationMs` (total run time in
+ms).
 
 <a id="json-mods-update"></a>
 
@@ -395,26 +404,37 @@ attempt). Exit `0` all uploads ok, `1` nothing deployed, `2` partial.
 
 ```json
 {"deployed": [
-{"ok":true,"error":null,"name":"DemoMod_P.pak","mod":"DemoMod","origin":"repacked","artifact":"DemoMod_P.pak","readme":null,"compressed":"zip","target":"game"}
+{"ok":true,"error":null,"name":"DemoMod_P.pak","mod":"DemoMod","origin":"repacked","artifact":"DemoMod_P.pak","readme":null,"compressed":"zip","backend":"zip-inbuild","durationMs":180,"target":"game"}
 ,
-{"ok":false,"error":["error","DEPLOY_UPLOAD_FAILED","upload failed"],"name":"Other_P.pak","mod":"Other","origin":"repacked","artifact":"Other_P.pak","readme":null,"compressed":null,"target":"game"}
+{"ok":false,"error":["error","DEPLOY_UPLOAD_FAILED","upload failed"],"name":"Other_P.pak","mod":"Other","origin":"repacked","artifact":"Other_P.pak","readme":null,"compressed":null,"backend":null,"durationMs":null,"target":"game"}
 ],
 "ok": false,
 "error": null,
 "summary":
-{"withPath":false,"name":null,"readme":null,"readmeDetailed":false,"week":"262","targets":[{"target":"game","kind":"game","scheme":"local"}],"mods":[{"mod":"DemoMod","origin":"repacked","files":["DemoMod_P.pak"],"ue4ss":[],"readme":null}],"ue4ss":[],"errors":[],"total":2}
+{"withPath":false,"name":null,"verbatim":false,"readme":null,"readmeDetailed":false,"week":"262","targets":[{"target":"game","kind":"game","scheme":"local"}],"mods":[{"mod":"DemoMod","origin":"repacked","files":["DemoMod_P.pak"],"ue4ss":[],"readme":null,"backend":null,"durationMs":null}],"ue4ss":[],"errors":[],"total":2}
 }
 ```
 
 Row fields: `ok`, `error` (`null` or `["error","DEPLOY_UPLOAD_FAILED",msg]`), `name` (artifact
 basename), `mod`, `origin`, `artifact` (basename), `readme`, `compressed` (`"7z"` | `"zip"` |
-`null`), `target`.
+`null`), `backend`/`durationMs` (compression backend + time when `compressed` is set, else `null`),
+`target`.
 
 Summary: `ok` (`attempts > 0 && successes === attempts && modErrors.length === 0`), `error`
-(`null`), `withPath`, `name`, `readme`, `readmeDetailed` (`true` when `--readme-detailed` was
-given), `week`, `targets`, `mods`, `ue4ss`, `errors`, `total` (number of streamed `deployed` rows),
-optional `core`, optional `engine`. With `--readme-detailed` the generated readme is the upload
-source; `mods[].readme` still reports the original paired readme path. Early aborts still
+(`null`), `withPath`, `withUe4ss` (requested `--with-ue4ss` operand or `null`), `name`, `verbatim`
+(`true` when `--verbatim` was given: the rows carry `origin: "verbatim"`, the uploaded name is the
+packed file's own basename or the `--name <base>` rename with its extension kept, and the paired
+readme is `<uploaded name>.md` or the `--readme` template, which only names an existing readme and
+never generates one), `readme`,
+`readmeDetailed` (`true` when `--readme-detailed` was given), `week`, `targets`, `mods`, `ue4ss`,
+`errors`, `total` (number of streamed `deployed` rows), optional `core` (last local game-target
+auto-install action `{state, action, version, previousVersion, command, targets[]}`; `targets` is
+`coreAuto` `[{target, action, version, previousVersion, ok, error?}]`), optional `coreInclude`
+(`--with-ue4ss` summary `{version, asset, source, verified, sha256}`), optional `engine`. Each
+`mods[]` entry also carries `backend`/`durationMs` - the extraction backend/time when the artifact
+came from a source archive (`null` otherwise). With
+`--readme-detailed` the generated readme is the upload source; `mods[].readme` still reports the
+original paired readme path. Early aborts still
 emit a valid empty `deployed` stream with `ok: false`, `error` triplet `DEPLOY_NO_TARGET` /
 `DEPLOY_NO_MOD` / `DEPLOY_NO_ARTIFACTS` and the available `summary` metadata (`total: 0`). A
 post-download deploy failure from `mods download` uses `DEPLOY_FAILED` on that command's closing
@@ -425,7 +445,7 @@ doc.
 ### 🟡 `imc unpack --json`
 
 Example: `imc unpack DemoMod --json`. Single-document summary command (pretty):
-`{ok, error, summary:{outDir, target}}`, exit `0` success, `1` failure.
+`{ok, error, summary:{outDir, target, backend, durationMs}}`, exit `0` success, `1` failure.
 
 Success:
 
@@ -435,7 +455,9 @@ Success:
   "error": null,
   "summary": {
     "outDir": "C:\\imc-demo\\extracted\\DemoMod",
-    "target": "C:\\icarus\\Icarus\\Content\\Paks\\DemoMod.EXMODZ"
+    "target": "C:\\icarus\\Icarus\\Content\\Paks\\DemoMod.EXMODZ",
+    "backend": "zip-inbuild",
+    "durationMs": 123
   }
 }
 ```
@@ -452,13 +474,16 @@ Failure:
   ],
   "summary": {
     "outDir": null,
-    "target": "MissingMod"
+    "target": "MissingMod",
+    "backend": null,
+    "durationMs": null
   }
 }
 ```
 
 Error keys: `UNPACK_REQUIRES_MOD`, `UNPACK_URL_FETCH_FAILED`, `UNPACK_AMBIGUOUS_OPERAND`,
-`UNPACK_NOT_FOUND`, `UNPACK_FAILED`. `outDir`/`target` are `null` when not yet resolved.
+`UNPACK_NOT_FOUND`, `UNPACK_FAILED`. `outDir`/`target`/`backend`/`durationMs` are `null` when not
+yet resolved; a failure during extraction keeps the attempted backend and elapsed time.
 
 <a id="json-convert"></a>
 
@@ -523,7 +548,8 @@ Row fields: `ok`, `error` (`null` or `["error","CONVERT_VERIFY_MISMATCH",detail]
 
 ### 🟡 `imc pack ... --json` (container and bundle)
 
-Example: `imc pack DemoMod --type exmod --json` (container) or
+Example: `imc pack DemoMod --type exmod --json` (container), `imc pack DemoMod --preset slimm --json`
+(or its alias `--preset bundle`; same `bundle` + `bundlezip` summary) or
 `imc pack DemoMod Other --type bundle --json` (bundle). Streams `mods`: one object row per input
 mod in final merge order — `{ok, error, name, dir, originInput, sourcePakPath?}`, the same shape
 as repack rows. On failure the open stream is closed once with `ok: false`,
@@ -538,14 +564,18 @@ Container success:
 "ok": true,
 "error": null,
 "summary":
-{"type":"exmod","name":"DemoMod","container":"C:\\imc-demo\\packed\\DemoMod.EXMODZ","containerType":"exmodz","ext":"EXMODZ","entries":42,"bytes":123456,"withData":false,"week":"262","delta":{"tables":[]},"ue4ss":[],"total":1,"warnings":[]}
+{"type":"exmod","name":"DemoMod","container":"C:\\imc-demo\\packed\\DemoMod.EXMODZ","containerType":"exmodz","ext":"EXMODZ","entries":42,"bytes":123456,"backend":"zip-inbuild","durationMs":42,"withData":false,"week":"262","delta":{"tables":[]},"ue4ss":[],"core":null,"total":1,"warnings":[]}
 }
 ```
 
 Bundle success adds `conflicts:[{name,kept,skipped}]` and
 `bundle:{mods:[...],file:"…",archives:[...]}` alongside the same fields with
 `containerType:"bundlezip"`. Container summary may carry `conflicts` only when non-empty.
-`total` is always the input count (`packMods.length`).
+`core` is the `--with-ue4ss` summary `{version, asset, placement, folder, entry, verified, sha256}`
+or `null`. `backend`/`durationMs` name the archive writer backend (`7z-binary` native 7-Zip binary,
+`7z-inbuild` embedded 7z wasm, `zip-inbuild` Bun.Archive, `zip-native-<binary>` native zip tools
+such as `zip-native-tar`/`zip-native-unzip`/`zip-native-bsdtar`/`zip-native-zip`) and its elapsed
+time. `total` is always the input count (`packMods.length`).
 
 Failure (container):
 
@@ -559,7 +589,7 @@ Failure (container):
   "pack failed"
 ],
 "summary":
-{"type":"exmod","container":null,"containerType":"exmodz","ext":null,"entries":0,"bytes":0,"withData":false,"week":"262","delta":null,"ue4ss":[],"total":1,"warnings":["pack failed"]}
+{"type":"exmod","container":null,"containerType":"exmodz","ext":null,"entries":0,"bytes":0,"backend":null,"durationMs":null,"withData":false,"week":"262","delta":null,"ue4ss":[],"core":null,"total":1,"warnings":["pack failed"]}
 }
 ```
 
@@ -953,8 +983,9 @@ Examples: `imc update --json` (list releases), `imc update latest --json` or
 `imc update --json` prints `UpdateStatus`:
 `{current, platform, arch, checkedAt, releases:[{tag,name,prerelease,publishedAt,url,assets?}]}`.
 `imc update latest --json` (or `update <version> --json`) prints `InstallResult`:
-`{current, selected, title, prerelease, installed, action:"installed"|"current"|"newer", target, asset, tag, releaseUrl, platform, arch, installedAt}`.
-All timestamps ISO (`checkedAt`, `publishedAt`, `installedAt`).
+`{current, selected, title, prerelease, installed, action:"installed"|"current"|"newer", target, asset, tag, releaseUrl, platform, arch, installedAt, backend, durationMs}`.
+`backend`/`durationMs` name the ZIP release extraction backend/time (`null` for a bare executable
+release or when nothing was installed). All timestamps ISO (`checkedAt`, `publishedAt`, `installedAt`).
 
 ```json
 {

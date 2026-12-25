@@ -33,12 +33,16 @@ imc setup all
 `setup all` runs, in dependency order: the `imc://` protocol handler, 7-Zip, the `uassetapi` backend
 report (informational), the pak tool (repak, or UnrealPak when `pak_tool="unrealpak"`), the UE4SS
 core, game data, specs, `registry.json`, repo sources, the modinfo cache, `migrate`, then `mergeoptions`; it finishes
-with the informational `duckcli`, `opencode`, `wiki` then `nxm-handler` reports (the last one never
-registers `nxm://`; it only explains what the opt-in `imc setup nxm-handler` is good for and how to
-install it). It exits `0` when every step is
-usable and `3` otherwise — the same failure code as a failed pack. It ends by naming the only target
-it did not trigger: the unselected pak tool. In the final reports an installed `duck` / OpenCode (or
-another AI harness) prints a short status, and a missing one prints the full instructions; the
+with the informational `rclone`, `opencode`, `wiki`, `autocomplete` then `nxm-handler` reports (the
+last one never registers `nxm://`; it only explains what the opt-in `imc setup nxm-handler` is good
+for and how to install it; the `autocomplete` report only prints the `imc setup autocomplete
+<shell>|all` hint and never edits rc/profile files; `duckcli` is not run by `setup all`). It exits `0` when every step is
+usable and `3` otherwise - the same failure code as a failed pack. It ends by naming the only target
+it did not trigger: the unselected pak tool. In the final reports an installed `rclone` / OpenCode (or
+another AI harness) prints a short status, and a missing one prints the full instructions (why
+rclone makes `imc deploy` much faster, just works, and how to install it - including `imc setup
+rclone now`, which downloads the pinned binary into `rclone_dir`; `imc setup rclone` alone prints the
+same info and never installs); the
 `wiki` report is info-only and prints `imc setup wiki [--force]` without downloading anything.
 
 Each step is also callable on its own:
@@ -51,17 +55,20 @@ imc setup nxm-handler           # OPT-IN: register nxm:// links (replaces Vortex
 imc setup nxm-handler "YOUR_NEXUS_API_KEY"  # register + save the token to config nexusmods_apikey (never echoed/backed up)
 imc setup nxm-handler --dry-run # show the nxm:// registration/restore-file/token plan without changing anything
 imc setup nxm-handler --unregister  # remove imc's nxm:// registration, clear nexusmods_apikey, restore any saved previous handler (and re-enable Vortex's own nxm handling when it was Vortex)
-imc setup 7zip                  # ZIP extraction fallback (tar/bsdtar/7z are used when present)
+imc setup 7zip                  # external 7-Zip (tried first for 7z archives; embedded 7z wasm fallback)
 imc setup repak                 # default pak tool
 imc setup repak --check         # read-only: installed repak vs the pinned release (exit 0 match, 3 mismatch)
 imc setup repak --force         # remove and re-download the pinned repak (recover a broken/outdated binary)
                                 # --check and --force are separate runs (combining them is refused)
 imc setup uassetapi             # report the cooked-asset backend this build has (no install; also an informational step in setup all; --ue5 builds include UE5 support)
 imc setup unrealpak             # fallback pak tool (primary when pak_tool="unrealpak")
-imc setup ue4ss                 # UE4SS 4.0.0 status + manual install/uninstall help (writes nothing)
-imc setup ue4ss now             # install / repair the pinned UE4SS 4.0.0 core (backup first; unmanaged needs --force)
-imc setup ue4ss now --force     # also back up and replace an unmanaged or partial v4 install
-imc setup ue4ss --force         # original install mode: install / reinstall / repair the pinned UE4SS 4.0.0 core (backup first)
+imc setup ue4ss                 # UE4SS v4 core status + manual install/uninstall help (writes nothing)
+imc setup ue4ss latest          # install / repair the latest GitHub release (backup first; unmanaged needs --force)
+imc setup ue4ss 4.0.0           # install / repair a specific version (unknown -> exit 1 listing available)
+imc setup ue4ss latest --force  # also back up and replace an unmanaged or partial v4 install
+imc setup ue4ss --pin           # pin the installed version (latest when none is installed)
+imc setup ue4ss 4.0.0 --pin     # install that version and pin it in ue4ss_core_version
+imc setup ue4ss --unpin         # clear the pin and install latest (or the given version)
 imc setup ue4ss --uninstall     # remove the IMC-managed UE4SS core (keeps user mods + player settings)
 imc setup ue4ss --force --uninstall  # also remove an unmanaged or partial v4 install
 imc setup ue4ss --json          # streamed {"steps":[ {"ok":true,"error":null,"name":"ue4ss","details":[...]} ]} document + ok/error + summary (target extras, total, warnings)
@@ -77,10 +84,16 @@ imc setup opencode              # print OpenCode availability/versions + local i
 imc setup opencode now          # install the pinned internal OpenCode copy into opencode_dir + functional check
 imc setup opencode now --latest # install the newest stable OpenCode release instead of the pin
 imc setup opencode now --force  # remove and re-download the internal OpenCode copy
-imc setup duckcli               # print Cyberduck CLI (duck) instructions (never installs)
-                                # both also print a short status when installed; direct calls always show the instructions
+imc setup rclone                # print rclone install/why instructions (recommended deploy upload helper; never installs)
+imc setup rclone now            # download the pinned rclone release into rclone_dir (reused by imc deploy; cached copy)
+imc setup duckcli               # print Cyberduck CLI (duck) fallback instructions (never installs; not part of setup all)
+                                # direct setup rclone/duckcli always show the instructions; setup all runs rclone info-only (status when installed on PATH or in rclone_dir)
 imc setup wiki                  # download the repo wiki into <app_temp_dir>\wiki for local help docs (reuses an existing copy)
 imc setup wiki --force          # refresh the local wiki from GitHub (failure leaves the existing copy untouched)
+imc setup autocomplete          # install completions for the default shell (Windows: powershell; elsewhere $SHELL, else bash)
+imc setup autocomplete all      # install completions for every supported shell on this OS
+imc setup autocomplete bash     # one shell: bash | zsh | fish | pwsh | powershell (5.1, Windows only)
+imc setup autocomplete --show bash > imc.bash   # print only the rendered script (no install, no --json)
 ```
 
 Every `imc setup <target>` (including `setup all`) accepts `--json`: stdout is one valid JSON
@@ -136,6 +149,17 @@ imc -c .\uassetapi.json status          # shows the backend and the highest engi
 imc -c .\uassetapi.json --modlist mods.txt --week --deploy
 ```
 
+`archive_backend` selects how 7z archives (and 7z envelopes) are read/written: `"wasm"` (default)
+tries native 7-Zip first and falls back to the embedded 7z wasm module when 7-Zip is missing or
+fails, and
+`"native"` uses the external 7-Zip ladder only. Zip envelopes use `Bun.Archive` in wasm mode and
+the platform ZIP tools in native mode. Force the external tools for one run:
+
+```powershell
+'{ "archive_backend": "native" }' | Set-Content .\native.json
+imc -c .\native.json unpack MyMod.MODPACK7z
+```
+
 ## 1. Look at the install
 
 ```powershell
@@ -158,6 +182,11 @@ imc game updates           # installed vs available build (game + dedicated serv
 imc game updates --json    # {week, cacheDir, cacheBuildIds, engine, apps:[...]}
 imc -v                     # version
 imc -h                     # CLI help: the command surface (one screen)
+imc --help pack            # only the pack usage block (all continuation lines)
+imc --help setup ue4ss     # one command row (`--help=setup ue4ss` works too)
+imc --help --force         # only the --force option block
+imc --help -f              # the -f/--filter option row + Filters reference
+imc --help repack          # the bare `imc <mod> ...` (repack/merge) usage block
 
 # AI help session (distinct from `imc -h`): write a path-aware prompt and pause.
 # Press `e` to launch a configured AI; any other key closes the session.
@@ -221,13 +250,15 @@ imc help --json
 | --- | --- |
 | app temp root | `<app_temp_dir>` (shipped default: `.cache` next to `imc`; explicit `null` = `.temp`) |
 | downloads | `<app_temp_dir>\downloads` |
-| extracted mods | `<app_temp_dir>\extracted` |
+| extracted mods | `<app_temp_dir>\extracted` (`config.extracted_dir`) |
+| raw unpacked mods | `<app_temp_dir>\extracted_raw` (`config.extracted_raw_dir`) |
 | game-data cache | `<app_temp_dir>\game_data\<buildid>` |
 | `--edit` handshake files | `<app_temp_dir>\edits` |
 | converted mods | `<app_temp_dir>\converted\<modname>` |
 | packed containers | `<app_temp_dir>\packed` |
 | repacked paks | `<app_temp_dir>\repacked` |
 | internal OpenCode | `<app_temp_dir>\opencode` (`config.opencode_dir`) |
+| cached rclone | `<app_temp_dir>\rclone` (`config.rclone_dir`; `imc setup rclone now`; read by `imc deploy` after PATH) |
 | game mods dir | `<icarus_content_path>\Paks\mods` |
 
 A relative value is resolved against the directory named in the table: temp sub-folders against
@@ -340,7 +371,9 @@ imc mods meta --json
 ```
 
 `imc mods extract` unpacks the mod-manager way (`.EXMODZ`, `.MODPACKZ`, `.pak`, bundles) into the
-`extracted_dir` layout a repack uses. Extracted trees never contain loader/framework files
+`extracted_dir` layout a repack uses. UE4SS component folders are normalized to
+`ue4ss/Mods/<Name>/` (old `ue4ss/<Name>/` accepted on read). Extracted trees never contain
+loader/framework files
 (`dwmapi.dll`, `UE4SS.dll`, `UE4SS-settings.ini`, `UE4SS.log`, `mods.txt`, `*.dmp`,
 `UE4SS_SDK_Backends/`), except under `data/` and `_imc/`. Bundle child folders lose the `NN_`
 prefix only when unique and non-colliding; duplicates stay separate (`01_Teleporter/`,
@@ -352,7 +385,10 @@ imc unpack "D:\downloads\SomeMod_P.pak" --unpacker unrealpak
 ```
 
 `unpack` always writes a folder (a `.pak` target is a usage error) and prints the folder path on
-success. A bare archive name is looked up in the downloads dir; a path or URL is used as given.
+success. Without `--out` it defaults to `<extracted_raw_dir>\<bare mod name>` (`config.extracted_raw_dir`,
+shipped default `<app_temp_dir>\extracted_raw`), separate from the `extracted_dir` that `mods extract`
+and repacking use. A bare archive name is looked up in the downloads dir; a path or URL is used as
+given.
 
 ### NexusMods file selectors
 
@@ -726,39 +762,62 @@ imc deploy                                  # newest pak in pak_output_dir
 imc deploy Alpha Beta                       # built paks for these mods
 imc deploy Alpha --target D:\Icarus\Content\Paks\Mods
 imc deploy Alpha --target D:\backup --target sftp://user@host/mods
-imc deploy Alpha --target s3:bucket/mods --compress   # Cyberduck CLI (duck) or 7z/zip bundle
-imc deploy Alpha --target D:\backup --compress zip --withpath   # archive extracts at the game root
-imc deploy Alpha --target D:\backup --withpath                   # uncompressed game-root layout under D:\backup
-imc deploy Alpha --target D:\backup                              # pak in D:\backup, component in D:\backup\ue4ss\<Name>\
-imc deploy Alpha --target D:\backup --json  # streamed {deployed:[row,...], ok, error, summary:{withPath, name, readme, readmeDetailed, week, targets[], mods[], ue4ss[], errors[], total, core?, engine?}}
-imc deploy --compress 7z --withpath --name "Icarus server modpack - w<week>" --readme "<name>.md"
-imc deploy Alpha --target D:\backup --readme-detailed   # merged mod list with #-links + mod readmes
-imc deploy MkHatersBags --target D:\Icarus\Content\Paks\Mods   # pak + <Win64>\ue4ss\Mods\MkHatersBags + core check
-imc deploy MkHatersBags --target D:\backup --compress zip --withpath  # paks + Icarus\Binaries\Win64\ue4ss\Mods\<Name>\
-imc deploy BundleMod --target D:\backup --withpath             # bundle: root components + paks nested for the game root
+imc deploy Alpha --target s3:bucket/mods --compress   # rclone first, duck fallback; 7z/zip bundle
+imc deploy Alpha --target D:\backup --compress zip --with-path   # archive extracts at the game root
+imc deploy Alpha --target D:\backup --with-path                   # uncompressed game-root layout under D:\backup
+imc deploy Alpha --target D:\backup                              # pak in D:\backup, component in D:\backup\ue4ss\Mods\<Name>\
+imc deploy Alpha --target D:\backup --json  # streamed {deployed:[row,...], ok, error, summary:{withPath, withUe4ss, name, readme, readmeDetailed, week, targets[], mods[], ue4ss[], errors[], total, core?, coreInclude?, engine?}}
+imc deploy --compress 7z --with-path --name "Icarus server modpack - w<week>" --readme "<name>.md"
+imc deploy Alpha --with-ue4ss                              # game target: core auto-installed/updated to latest, then components
+imc deploy Alpha --target D:\backup --compress zip --with-ue4ss 4.0.0  # archive with the verified official core
+imc deploy Alpha --target D:\backup --readme-detailed   # merged mod list with #-links + mod readmes + ⚠️ UE4SS notice
+imc deploy MkHatersBags --target D:\Icarus\Content\Paks\Mods   # pak + <Win64>\ue4ss\Mods\MkHatersBags + core auto-install
+imc deploy MkHatersBags --target D:\backup --compress zip --with-path  # paks + Icarus\Binaries\Win64\ue4ss\Mods\<Name>\
+imc deploy BundleMod --target D:\backup --with-path             # bundle: root components + paks nested for the game root
+imc deploy "D:\dist\Icarus server modpack - w264.MODPACK7z" --verbatim --target D:\web --readme "<name>.md"  # already packed file byte-for-byte + .MODPACK7z.md
 ```
+
+`imc deploy <file> --verbatim --target <dir|url> [--readme "<name>.md"]` uploads or copies one
+already packed mod file (e.g. the built `.MODPACK7z` / `.patch.7z`) byte-for-byte: no unpacking,
+extraction, repacking or compression, exactly one direct regular-file operand, and it refuses
+`--compress`, `--with-path`, `--with-ue4ss` and `--readme-detailed`. The file keeps its own
+basename, or `--name <base>` renames it (extension kept; a default readme follows as
+`<uploaded>.md`); a readme beside it (`<file>.md`, `<file>.readme.md`, `<file base>.readme.md`,
+`<file base>.md`, then `.txt`/folder fallbacks) uploads as `<uploaded>.md` by default, or
+`--readme "<template>"` names it (e.g. `<name>.md` -> `Icarus server modpack - w264.MODPACK7z.md`);
+`--readme` only names a readme already beside the file (it cannot generate one) and errors if none
+is found.
 
 `imc deploy` resolves an existing `.pak` plus any carried UE4SS component folders per mod (typed
 path → repacked + side components → extracted → downloads → online; a pure-UE4SS mod has no `.pak`
 and still deploys), pairs `<pak>.readme.md` when present, and copies/uploads everything to every
 target. No target means the configured game mods folder. Components copy to
-`<Win64>\ue4ss\Mods\<Name>\` on the game target or `<target>\ue4ss\<Name>\` for a local backup
-folder (no `Mods\` segment; `--withpath` nests to
+`<Win64>\ue4ss\Mods\<Name>\` (or the `ModsFolderPath` from `UE4SS-settings.ini`) on the game target
+or `<target>\ue4ss\Mods\<Name>\` for a local backup folder (`--with-path` nests to
 `<target>\Icarus\Binaries\Win64\ue4ss\Mods\<Name>\`). Local component deploys mirror the source
 folder: stale files and empty subfolders are removed (logged; `ue4ss[].removed` in JSON) while a
 player `config.lua` is never pruned. The author's config is kept and a player `config.lua` is never
-overwritten, `mods.txt` is never edited, C++ components warn `restart the game`, and the core check
-prints `UE4SS enabled (4.0.0)` or the matching `imc setup ue4ss now` warning - deploy never
-installs the core. Deploying a bundle whose inner archives yield no `.pak`/component warns on
+overwritten, `mods.txt` is never edited, C++ components warn `restart the game`, and a **local
+game/gameserver target auto-installs/updates the core** before copying components: required version
+= `--with-ue4ss` → container `core.version` → config pin `ue4ss_core_version` → `latest`. A matching
+managed install logs `UE4SS enabled (<ver>)`; an unmanaged/partial install is refused (components
+skipped, exit `2`, hint `imc setup ue4ss latest --force`). Remote targets never install the core
+(without `--with-path` deploy prints the reminder; with `--with-path` the verified core files upload
+to `Icarus/Binaries/Win64/...`). Deploying a bundle whose inner archives yield no `.pak`/component warns on
 stderr and reports `mods[].skippedArchives`; deploy never repacks. `--compress [7z|zip]` bundles
-the pak + components + readme; bare `--compress` prefers 7z, and the default archive name drops
-`.pak` and a trailing `_P` (`IMC_Merged_Mod_P.pak` → `IMC_Merged_Mod.7z`). `--withpath` (with or
-without `--compress`) uses the game-root layout: with `--compress` inside the archive, without it
+the pak + components + readme; bare `--compress` prefers 7z when a 7-Zip binary or the embedded
+7z wasm (`archive_backend="wasm"`, default) is available, otherwise zip, and the default
+archive name drops
+`.pak` and a trailing `_P` (`IMC_Merged_Mod_P.pak` → `IMC_Merged_Mod.7z`). `--with-path` (alias
+`--withpath`; with or without `--compress`) uses the game-root layout: with `--compress` inside the archive, without it
 nested under the target folder (remote and local non-game) - paks + readme under
 `Icarus\Content\Paks\mods\`, components under `Icarus\Binaries\Win64\ue4ss\Mods\<Name>\`. Without
-`--withpath` paks stay at the target root and components go to `ue4ss\<Name>\` (inside the
+`--with-path` paks stay at the target root and components go to `ue4ss\Mods\<Name>\` (inside the
 archive or next to the pak). The local game target keeps paks flat in the mods folder and
-components in `<Win64>\ue4ss\Mods\<Name>\`. `--name
+components in `<Win64>\ue4ss\Mods\<Name>\`. `--with-ue4ss [<version>]` includes the verified
+official core (bare = `latest`; unknown versions exit `1` listing available releases): in archives
+root (`dwmapi.dll` + `ue4ss\`) or game-root paths with `--with-path`, or the install zip layout;
+uncompressed non-game targets receive it at their root (game-root with `--with-path`). `--name
 <base>` renames the uploaded pak/archive; `--readme [<template>]` also uploads the readme as a
 separate file (bare = `<basename>.md`). Both accept `<week>` and `<version>`; `--name` also
 `<name>`/`<basename>` (the default base, the same resolver as `imc pack --name`), and `--readme`
@@ -767,16 +826,41 @@ merge-order `<pak base>.md` list (linked `[mod](#slug)` entries, duplicate suffi
 mod's readme under `## <mod>` (headings demoted +2, missing readme = `_No readme found for this
 mod._`; single-mod/pure-UE4SS artifacts get a synthesized one-entry list). It replaces the readme
 source only, so naming/embedding (`--compress`, `--readme`, `--name`) is unchanged; `summary`
-reports `readmeDetailed`. Target output and JSON redact `user:pass@`. Exit codes:
-`0` all, `1` none/usage, `2` partial. Non-native URL schemes (`s3:`, `b2:`, `azure:`, `smb:`, …)
-need Cyberduck CLI — `imc setup duckcli` prints how to get it.
+reports `readmeDetailed`. Target output and JSON redact `user:pass@`; compressed artifacts report their
+writer `backend`/`durationMs` (and log `(backend <name>, <ms> ms)`), and extracted artifacts report
+extraction `backend`/`durationMs` on the artifact row and log line. Archive/zip backend labels are
+`7z-binary`, `7z-inbuild`, `zip-inbuild`, and `zip-native-<binary>` (native zip tools:
+`zip-native-tar`, `zip-native-unzip`, `zip-native-bsdtar`, `zip-native-zip`). Exit codes:
+`0` all, `1` none/usage, `2` partial. On `ftp(s)`/`dav(s)` rclone is tried first when installed
+(a PATH copy first, then the cached copy in `rclone_dir`; `copy` for whole component/core folders
+with `--transfers`/`--checkers`, `copyto` for paks/readmes,
+`--size-only` skips files already equal on the remote so retried uploads continue with the missing
+ones), then Cyberduck CLI (`duck -e overwrite --upload <dir>/ <folder> --parallel`) as the first
+fallback, then native `curl` (folder uploads use parallel curl processes; curl PUTs always
+overwrite and append-resume is never used). A failed remote upload waits 10 s then retries up to 10
+times (`IMC_DEPLOY_RETRIES`, `IMC_DEPLOY_RETRY_DELAY_MS`, `IMC_DEPLOY_PARALLEL` tune retries, wait
+and parallel connections; missing tools/unsupported schemes fail at once). Mapped cloud schemes
+(`s3:`, `b2:`, `azure:`/`azureblob:`, `smb:`/`cifs:`, `swift:`, `gcs:`/`gs:`/`googlecloudstorage:`,
+`qingstor:`, `onedrive:`, `dropbox:`, `drive:`/`googledrive:`, `pcloud:`, `mega:`) try rclone first
+through an on-the-fly `:<backend>,...:` remote (URL `user:pass@` and query parameters become backend
+options; `env_auth=true` when no credentials are given), then Cyberduck CLI (`duck`); unmapped
+schemes use `duck` only. `imc setup duckcli` prints how to get duck; `imc setup rclone` prints
+why/how to install the recommended rclone upload helper and `imc setup rclone now` downloads the
+pinned copy into `rclone_dir`.
 
 ### Build a container instead of a pak (`imc pack`)
 
-`imc pack` runs the same merge and writes a distributable archive; `--type` is required and picks the
-serialization:
+`imc pack` runs the same merge and writes a distributable archive; `--preset <name>` picks a
+mod-manager format (type + container) and `--type` picks the serialization directly — one of the two
+is required:
 
 ```powershell
+imc pack Jimk_Teleporter --preset jkimm                # Jimk_Teleporter.EXMODZ (JimiK Icarus Mod Manager; alias exmod)
+imc pack ModA ModB --preset cfimm                      # IMC_Merged_Mod.patch.zip (CrystalFerrai Icarus Mod Manager; alias patch)
+imc pack MkHatersBags --preset slimm                   # MkHatersBags.bundle.zip (Starlink Icarus Mod Manager; alias bundle)
+imc pack ModA --preset imcmm                           # ModA.MODPACK7z (IMC Mod CLI Mod Manager; alias modpack; 7-Zip first, embedded 7z wasm fallback)
+imc pack ModA --preset jkimm --type mixed              # override only the type: mixed layout in an .EXMODZ envelope
+imc pack ModA --preset imcmm --container zip           # override only the envelope: patch layout in a .zip
 imc pack Jimk_Teleporter --type exmod                  # Jimk_Teleporter.EXMODZ (IMM-native)
 imc pack Jimk_Teleporter --type mixed                  # Jimk_Teleporter.MODPACKZ (offline rebuild)
 imc pack ModA ModB --type minimal --out D:\dist\       # D:\dist\IMC_Merged_Mod.MODPACKZ (recipe only)
@@ -784,16 +868,24 @@ imc pack ModA ModB --type patch --name "My Patch"      # My_Patch.patch.zip (Cry
 imc pack Jimk_Teleporter --type none --with-data       # payload + merged table dumps
 imc pack ModA ModB --type exmod --out D:\dist\Merged.EXMODZ --json
 imc pack ModA ModB --type exmod --id "myteam/MergedMod"  # owner-qualified EXMOD/mod.info id
-imc pack ModA ModB --type mixed --container modpack7z  # IMC_Merged_Mod.MODPACK7z (needs 7-Zip; envelope-only)
+imc pack ModA ModB --type mixed --container modpack7z  # IMC_Merged_Mod.MODPACK7z (7-Zip first, 7z wasm fallback; envelope-only)
 imc pack ModA --type exmod --container zip             # ModA.zip (same exmod layout, plain zip envelope)
 imc pack ModA --type patch --container patch7z --out D:\dist\ModA_patch.7z  # explicit file kept verbatim
-imc pack MkHatersBags --type bundle                     # MkHatersBags.bundle.zip (root MkHatersBags/ + .bundle.json)
-imc pack MkHatersBags "Other Mod" --type bundle --out D:\dist\   # D:\dist\IMC_Merged_Mod.bundle.zip (01_..., 02_..., root UE4SS)
-imc pack MkHatersBags --type exmod                      # MkHatersBags.EXMODZ with root ue4ss\MkHatersBags\...
+imc pack MkHatersBags --type bundle                     # MkHatersBags.bundle.zip (root ue4ss/Mods/MkHatersBags/ + .bundle.json)
+imc pack MkHatersBags "Other Mod" --type bundle --out D:\dist\   # D:\dist\IMC_Merged_Mod.bundle.zip (01_..., 02_..., root ue4ss/Mods/)
+imc pack MkHatersBags --type exmod                      # MkHatersBags.EXMODZ with root ue4ss/Mods/MkHatersBags/...
+imc pack ModA --type mixed --with-ue4ss                 # + verified latest UE4SS core zip in _ue4ss_install/
+imc pack ModA --type exmod --with-ue4ss 4.0.0           # + extracted dwmapi.dll + ue4ss/ at the root
+imc pack ModA --type mixed --with-path                  # components + core under Icarus/Binaries/Win64/...
 imc pack "nexus://icarus/294@type:zip" --type exmod -n  # link operand + free-account browser click
 imc pack MissingMod --type minimal                      # not local -> downloaded from the repos automatically
 ```
 
+- **`--preset`** expands to a type + container pair (`jkimm`/`exmod` → `exmod`+`exmodz`,
+  `cfimm`/`patch` → `patch`+`patchzip`, `slimm`/`bundle` → `bundle`+`bundlezip`, `imcmm`/`modpack` →
+  `patch`+`modpack7z`; case-insensitive), then an explicit `--type` and/or `--container` overrides
+  its own field and the usual pairing checks run on the result. An invalid preset or a preset outside
+  `imc pack` exits `1`.
 - **`exmod`** (`.EXMODZ`): payload under `<name>/` plus `Extracted Mods/<name>.EXMOD`, whose rows are
   regenerated by diffing the merged result against the current game base. Script/CF mods are fine —
   their effect is baked into those rows.
@@ -807,24 +899,37 @@ imc pack MissingMod --type minimal                      # not local -> downloade
 - **`bundle`** (`.bundle.zip`): unmerged per-mod archives numbered at the zip root
   (`01_<Name>.EXMODZ`/`.patch.zip`/`.MODPACKZ`/`.pak`; numbers are contiguous over emitted
   archives in rank order and pure-UE4SS records consume none, while manifest `mods[].order`
-  stays `1..N`), UE4SS component folders at the root (`<Name>\...`), and `.bundle.json` written
+  stays `1..N`), UE4SS component folders at the root (`ue4ss/Mods/<Name>/...`), and `.bundle.json` written
   last. A pure-UE4SS input is folder-only (`mods[].type: "ue4ss"`, top-level `ue4ss[]`) and is not
   a merge contributor (1 data mod + 1 pure-UE4SS keeps the data mod's single-mod identity). A
   payload-only single-mod `.pak` input is copied byte-for-byte. Needs at least one archive or
   component (else exit `3`). `bundle` and `--container bundlezip` pair only with each other.
   Loader/framework files are never copied into components.
-- **UE4SS components** of any input ship at the container root as `ue4ss\<Name>\...` (outside
+- **UE4SS components** of any input ship at `ue4ss/Mods/<Name>/...` (container root and bundle root;
+  `Icarus/Binaries/Win64/ue4ss/Mods/<Name>/...` with `--with-path`; outside
   `Paks/`, `_imc/` and the EXMOD spec); differing same-name folders keep the first in rank order,
   warn, and appear under `--json` `conflicts`. A folder that is itself a component (directly
   contains `Scripts/*.lua` and/or `dlls/*.dll`) is a root component: zero payload, no `.EXMOD`
   synthesis (identity falls back to the folder name, and no `.EXMOD` is written inside the source),
-  shipping as `ue4ss\<Name>\...` (`<Name>\...` in a bundle); excluded basenames `data`, `_imc`,
-  `ue4ss`, `ue4ss mods`, `UE4SS_SDK_Backends` and framework mod names are never components. With no
-  components the output is unchanged.
+  shipping as `ue4ss/Mods/<Name>/...`; excluded basenames `data`, `_imc`, `ue4ss`, `ue4ss mods`,
+  `_ue4ss_install`, `UE4SS_SDK_Backends` and framework mod names are never components. With no
+  components the output is unchanged. Old `ue4ss/<Name>/` input trees are still accepted on read.
+- **`--with-ue4ss [<version>]`** includes the verified official UE4SS core (bare = `latest`; unknown
+  versions exit `1` listing available releases). `exmod` puts the extracted core (`dwmapi.dll` +
+  `ue4ss/**`) at the container root; `minimal`/`mixed`/`patch`/`bundle` put the release zip in
+  `_ue4ss_install/<asset>`; `--with-path` places the extracted core under
+  `Icarus/Binaries/Win64/...`. Recorded in the recipe/manifest and `--json` `core`.
+- **⚠️ UE4SS notice**: the merged build's in-pak `readme.txt` (and the merge-order `<base>.md`)
+  carries the bold `**⚠️ UE4SS is required — current UE4SS core version: <v>.**` line right below
+  the header (version = `--with-ue4ss` → container `core.version` → config pin → `latest`), except
+  `.modpack*` containers (`.MODPACKZ`/`.MODPACK7z`), which stay exempt (Q6). EXMODZ containers have
+  no content-root `readme.txt`.
 - **Repack stays data-only**: `imc <mods>` with UE4SS components keeps the `.pak` data-only and
-  carries the components beside it at `<app_temp>\repack_build\<build>\ue4ss\<Name>\`
+  carries the components beside it at `<app_temp>\repack_build\<build>\ue4ss\Mods\<Name>\`
   (`[Pack] [INFO] UE4SS components carried (N): ... - they are not inside the pak`). `--deploy`
-  copies those side components and runs the core check. Repacking a container that carries
+  copies those side components — auto-installing/updating the local game core first (config pin
+  else `latest`) and resolving the `UE4SS-settings.ini` `ModsFolderPath` — and carries the notice
+  in the merge-order `.md` and in-pak `readme.txt`. Repacking a container that carries
   components re-emits them in the new layout; for a bundle input, `.bundle.json` attributes
   components to each child, and packing one extracted child inherits only its attributed folders
   (unknown attribution warns instead of silently pulling in parent components).
@@ -836,7 +941,11 @@ imc pack MissingMod --type minimal                      # not local -> downloade
   envelope (content/layout stays with `--type`); the suffixes are `.EXMODZ`, `.bundle.zip`, `.zip`,
   `.patch.zip`, `.MODPACKZ`, `.patch.7z`, `.MODPACK7z`, `.7z`. Defaults stay `exmod` → `exmodz`,
   `patch` → `patchzip`, `none`/`minimal`/`mixed` → `modpackz`, `bundle` → `bundlezip`. 7z envelopes
-  require 7-Zip (`imc setup 7zip`) and exit `3` when it is missing - never a silent zip fallback. The
+  try installed 7-Zip first with the embedded 7z wasm fallback; with `archive_backend="native"`
+  they require 7-Zip
+  (`imc setup 7zip`) and exit `3` when it is missing - never a silent zip fallback. The pack
+  summary carries the writer `backend`/`durationMs`, and the `container written` log line ends with
+  `(<backend>, <ms> ms)`. The
   same tokens work as `modinfo.json` `files` keys (including `mir` payloads and `lrp` folders).
 - `--name` renames the container **and** the inner identity (payload root, `Extracted Mods/<name>.EXMOD`,
   `mod.info`, recipe base).
@@ -847,9 +956,11 @@ imc pack MissingMod --type minimal                      # not local -> downloade
 - `--id <owner>/<name>` (or `owner/`, or a bare `name`) sets the owner-qualified `id` written to the
   `.EXMOD` header and `mod.info`, independent of `--name`. Owner ladder: `--id` > `IMC_MOD_ID_OWNER` >
   config `mod_id_owner` > OS user > `imc-convert`. The `patch` info-only spec also states `type: "patch"`.
-- Zip envelopes (`.MODPACKZ`/`.EXMODZ`/`.zip`/`.patch.zip`) use the platform ZIP extractor; 7z
-  envelopes (`.patch.7z`/`.MODPACK7z`/`.7z`) use 7-Zip only and error naming `imc setup 7zip` when it
-  is missing. `imc unpack`, `imc mods extract` and repacking all accept every container kind.
+- Zip envelopes (`.MODPACKZ`/`.EXMODZ`/`.zip`/`.patch.zip`) use `Bun.Archive` in wasm mode or the
+  platform ZIP extractor in native mode; 7z envelopes (`.patch.7z`/`.MODPACK7z`/`.7z`) try native
+  7-Zip first with the embedded 7z wasm fallback (7-Zip only with `archive_backend="native"`),
+  erroring naming `imc setup 7zip` when missing. `imc unpack`, `imc mods extract` and repacking all
+  accept every container kind.
 - Refused on `pack`: `--recoverable`, `--recover-data-only`, `--deploy`, `--data` and the deploy-only
   flags. Need a `.pak`? Run `imc <mod> ...` without `pack`.
 

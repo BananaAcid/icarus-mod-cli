@@ -22,12 +22,16 @@ The shipped product carries third-party code in these forms:
 - **`app/ue4/uasset_wasm.wasm`** - the committed WebAssembly backend built from
   `ref/uasset-wasm` (a `wasm32-unknown-unknown` Rust crate). It statically links the
   crates below and is embedded in every `imc` release binary.
+- **`app/platform/sevenz_wasm.wasm`** - the committed WebAssembly 7z archive backend
+  built from `ref/7zip-wasm` (`zesven` 3.2.0 + AES, a `wasm32-unknown-unknown` Rust
+  crate). It statically links the archive crates below and is embedded in every `imc`
+  release binary (`archive_backend: "wasm"`).
 - **`app/ue5/uasset_wasm2/`** - the optional embedded UAssetAPI backend (jco-transpiled
   WASI component). It is committed and used by source runs, but only included in a
   compiled `imc` built with `--ue5`; its upstream UAssetAPI/.NET notices are covered by
   the project's MIT license. See `ref/uasset-wasm2/` for the build inputs.
-- **The `imc` release binary** - also embeds the Bun runtime and the `rfc6902`
-  JavaScript dependency.
+- **The `imc` release binary** - also embeds the Bun runtime and the JavaScript
+  dependencies `rfc6902`, `pngjs` and `jpeg-js` (PNG/JPEG decode for inline `--image`).
 - **Ported source code** - `crystalferrai_parser.ts` and the `uasset-wasm2` C#
   integrators are ports/derivatives of the Apache-2.0 IcarusModManager; see the
   CrystalFerrai section below.
@@ -85,11 +89,51 @@ Build-only and proc-macro crates are not linked into the module and are not list
 The `zstd` crate is replaced by the local compile-only stub in
 `ref/uasset-wasm/vendor/zstd-stub`; no zstd code is shipped.
 
+## Rust / WebAssembly archive backend
+
+Runtime dependencies of `ref/7zip-wasm` (the shipped AES build), as reported by
+`cargo tree --manifest-path ref/7zip-wasm/Cargo.toml --target wasm32-unknown-unknown --no-default-features --features backend-zesven,aes --edges normal`.
+Proc-macro crates (`syn`, `quote`, `proc-macro2`, `unicode-ident`, `thiserror-impl`)
+and build-only crates are not linked into the module and are not listed.
+
+| Crate | Version | License | Copyright |
+| --- | --- | --- | --- |
+| `zesven` | 3.2.0 | MIT OR Apache-2.0 (used under MIT) | Copyright (c) 2026 Andrey Akinshin |
+| `lzma-rust2` | 0.15.8 | Apache-2.0 | Copyright (c) the lzma-rust2 authors |
+| `ppmd-rust` | 1.6.0 | CC0-1.0 OR MIT-0 (used under MIT-0) | Copyright 2026 The ppmd-rust authors |
+| `libbz2-rs-sys` | 0.2.8 | bzip2-1.0.6 | Copyright (C) 1996-2021 Julian R Seward; (C) 2019-2020 Federico Mena Quintero; (C) 2021 Micah Snyder; (C) 2024-2025 Trifecta Tech Foundation and contributors |
+| `bzip2` | 0.6.1 | MIT OR Apache-2.0 (used under MIT) | Copyright (c) 2014-2025 Alex Crichton and Contributors |
+| `brotli` | 6.0.0 | BSD-3-Clause OR MIT (used under BSD-3-Clause) | Copyright (c) 2016 Dropbox, Inc. |
+| `brotli-decompressor` | 4.0.3 | BSD-3-Clause/MIT (used under BSD-3-Clause) | Copyright (c) 2016 Dropbox, Inc. |
+| `alloc-no-stdlib`, `alloc-stdlib` | 2.0.4, 0.2.4 | BSD-3-Clause | Copyright (c) 2016 Dropbox, Inc. |
+| `zlib-rs` | 0.6.10 | Zlib | (C) 2024 Trifecta Tech Foundation |
+| `flate2` | 1.1.11 | MIT OR Apache-2.0 (used under MIT) | Copyright (c) The flate2 authors |
+| `lz4_flex` | 0.11.7 | MIT | Copyright (c) 2020 Pascal Seitz |
+| `twox-hash` | 2.1.5 | MIT | Copyright (c) 2015 Jake Goulding |
+| `crc32fast` | 1.5.6 | MIT OR Apache-2.0 (used under MIT) | Copyright (c) 2018-2025 The crc32fast developers |
+| `crc64fast` | 1.1.0 | MIT OR Apache-2.0 (used under MIT) | Copyright (c) the crc64fast authors |
+| `sha2`, `digest`, `crypto-common`, `block-buffer` | 0.10.9, 0.10.7, 0.1.7, 0.10.4 | MIT OR Apache-2.0 (used under MIT) | Copyright (c) The Rust Crypto Developers |
+| `getrandom` | 0.2.17 | MIT OR Apache-2.0 (used under MIT) | Copyright (c) The Rust Project Developers |
+| `aes`, `cipher`, `inout`, `block-padding` | 0.8.4, 0.4.4, 0.1.4, 0.3.3 | MIT OR Apache-2.0 (used under MIT) | Copyright (c) The Rust Crypto Developers |
+| `cbc` | 0.1.2 | MIT OR Apache-2.0 (used under MIT) | Copyright (c) The Rust Crypto Developers |
+| `zeroize` | 1.9.2 | Apache-2.0 OR MIT (used under MIT) | Copyright (c) The Rust Project Developers |
+| `filetime` | 0.2.30 | MIT/Apache-2.0 (used under MIT) | Copyright (c) The filetime authors |
+| `log` | 0.4.35 | MIT OR Apache-2.0 (used under MIT) | Copyright (c) The Rust Project Developers |
+| `cfg-if` | 1.0.5 | MIT OR Apache-2.0 (used under MIT) | Copyright (c) The Rust Project Developers |
+| `thiserror` | 2.0.21 | MIT OR Apache-2.0 (used under MIT) | Copyright (c) David Tolnay and contributors |
+| `generic-array` | 0.14.7 | MIT | Copyright (c) 2015 Bartosz Żołnowski |
+| `typenum` | 1.20.1 | MIT OR Apache-2.0 (used under MIT) | Copyright (c) 2014 The Rust Project Developers |
+
+The Apache-2.0, MIT and BSD-3-Clause texts are reproduced in this file.
+The additional license texts required by the archive crates are reproduced below.
+
 ## JavaScript runtime
 
 | Component | License | Copyright |
 | --- | --- | --- |
 | `rfc6902` 5.4.0 | MIT | Copyright (c) Christopher Brown |
+| `pngjs` 7.0.0 | MIT | Copyright (c) 2015 Luke Page & Original Contributors; Copyright (c) 2012 Kuba Niegowski |
+| `jpeg-js` 0.4.4 | BSD-3-Clause | Copyright (c) 2014, Eugene Ware |
 | Bun runtime | MIT | Copyright (c) 2019-present Bun contributors |
 
 The Bun runtime itself statically links further components (including LGPL-2
@@ -159,6 +203,103 @@ Redistribution and use in source and binary forms, with or without modification,
 3. Neither the name of the copyright holder nor the names of its contributors may be used to endorse or promote products derived from this software without specific prior written permission.
 
 THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+```
+
+## bzip2-1.0.6 License
+
+```text
+--------------------------------------------------------------------------
+
+The original program, "bzip2", the associated library "libbzip2", and all
+documentation, are
+
+Copyright (C) 1996-2021 Julian R Seward.
+Copyright (C) 2019-2020 Federico Mena Quintero
+Copyright (C) 2021 Micah Snyder
+
+This Rust translation, "libbzip2-rs" is a derived work based on "bzip2" and
+"libbzip2", and is Copyright (C) 2024-2025 Trifecta Tech Foundation and contributors
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions
+are met:
+
+1. Redistributions of source code must retain the above copyright
+   notice, this list of conditions and the following disclaimer.
+
+2. The origin of this software must not be misrepresented; you must
+   not claim that you wrote the original software.  If you use this
+   software in a product, an acknowledgment in the product
+   documentation would be appreciated but is not required.
+
+3. Altered source versions must be plainly marked as such, and must
+   not be misrepresented as being the original software.
+
+4. The name of the author may not be used to endorse or promote
+   products derived from this software without specific prior written
+   permission.
+
+THIS SOFTWARE IS PROVIDED BY THE AUTHOR ``AS IS'' AND ANY EXPRESS
+OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
+WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+ARE DISCLAIMED.  IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY
+DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE
+GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
+INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY,
+WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING
+NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
+SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+Julian Seward, jseward@acm.org
+bzip2/libbzip2 version 1.1.0 of 6 September 2010
+
+--------------------------------------------------------------------------
+```
+
+## MIT No Attribution (MIT-0)
+
+```text
+MIT No Attribution
+
+Copyright 2026 The ppmd-rust authors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this
+software and associated documentation files (the "Software"), to deal in the Software
+without restriction, including without limitation the rights to use, copy, modify,
+merge, publish, distribute, sublicense, and/or sell copies of the Software, and to
+permit persons to whom the Software is furnished to do so.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED,
+INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT
+HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
+SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+```
+
+## Zlib License
+
+```text
+(C) 2024 Trifecta Tech Foundation
+
+This software is provided 'as-is', without any express or implied
+warranty. In no event will the authors be held liable for any damages
+arising from the use of this software.
+
+Permission is granted to anyone to use this software for any purpose,
+including commercial applications, and to alter it and redistribute it
+freely, subject to the following restrictions:
+
+1. The origin of this software must not be misrepresented; you must not
+   claim that you wrote the original software. If you use this software
+   in a product, an acknowledgment in the product documentation would be
+   appreciated but is not required.
+
+2. Altered source versions must be plainly marked as such, and must not be
+   misrepresented as being the original software.
+
+3. This notice may not be removed or altered from any source distribution.
 ```
 
 ## Apache License 2.0

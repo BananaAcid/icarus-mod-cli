@@ -3,13 +3,13 @@
     {
       "name": "Icarus Mod CLI (IMC)",
       "author": "BananaAcid",
-      "version": "0.2.231",
+      "version": "0.3.242",
       "compatibility": "all",
-      "description": "Terminal-only Icarus mod manager and repacker for the weekly content updates (desktop and dedicated server). Merges .EXMOD/.EXMODZ, .pak, laanp Script and CrystalFerrai patch mods into one IMM-compatible pak (or Starlink-compatible mod bundles), carries UE4SS mod components, converts whole-file mods, packs zip/7z containers, deploys locally or remotely, manages the UE4SS 4.0.0 core, exposes an MCP server, searches and downloads mods from the same repositories as IMM plus NexusMods (including browser-assisted free-account downloads), and prints JSON on every command for automated update scripts.",
+      "description": "Terminal-only Icarus mod manager and repacker for the weekly content updates (desktop and dedicated server). Merges .EXMOD/.EXMODZ, .pak, laanp Script and CrystalFerrai patch mods into one IMM-compatible pak (or mod-manager presets and Starlink-compatible mod bundles), carries UE4SS mod components, converts whole-file mods, packs zip/7z containers, deploys locally or remotely (rclone-first uploads, including already packed files via --verbatim), manages the UE4SS 4.0.0 core, installs shell completions, exposes an MCP server, searches and downloads mods from the same repositories as IMM plus NexusMods (including browser-assisted free-account downloads), and prints JSON on every command for automated update scripts.",
       "fileType": "zip",
-      "fileURL": "https://github.com/BananaAcid/icarus-mod-cli/releases/download/v0.2.231/imc-windows-x64.zip",
+      "fileURL": "https://github.com/BananaAcid/icarus-mod-cli/releases/download/v0.3.242/imc-windows-x64.zip",
       "imageURL": "https://raw.githubusercontent.com/BananaAcid/icarus-mod-cli/refs/heads/main/ref/icon-856.png",
-      "readmeURL": "https://raw.githubusercontent.com/BananaAcid/icarus-mod-cli/main/imc.v0.2.231.readme.md"
+      "readmeURL": "https://raw.githubusercontent.com/BananaAcid/icarus-mod-cli/main/imc.v0.3.242.readme.md"
     }
   ]
 }
