@@ -163,6 +163,8 @@ It creates merged mods compatible to [Jimk72/Icarus-Mod-Manager](https://github.
 - ☐ Update + check by specific --target (for modpack urls)
 - ☐ desktop start to trigger `imc setup all` ... for desktop users
 - ☐ more output with `[<identifier>] [...]` markers - better for automation script logs
+- 🗹 `imc config "search term"` with glob support to find config keys/values
+- 🗹 `imc config set` and `reset` to set and clear a config key directly
 
 ▼ **future options**
 - ☐ a TUI
