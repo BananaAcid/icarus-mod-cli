@@ -156,11 +156,12 @@ It creates merged mods compatible to [Jimk72/Icarus-Mod-Manager](https://github.
 
 ▼ >0.3.242 *WiP*
 <br>Highlight: linux support
-- ☐ bugfixing
+- ☐ output modifications
 - ☐ cleanup
 - ☐ Linux find game / server -> wine prefix / bottles / proton ... try universal 
 - ☐ Update + check by specific --target (for modpack urls)
 - ☐ desktop start to trigger `imc setup all` ... for desktop users
+- ☐ more output with `[<identifier>] [...]` markers - better for automation script logs
 
 ▼ **future options**
 - ☐ a TUI
@@ -258,6 +259,14 @@ imc setup opencode now    # if no ai harness is installed/available, this instal
 imc help
 ```
 then press `e` and select `1`
+
+### Config file
+
+Config file locations see `imc --help` (specific section `Config file:`) 
+
+For config keys see `imc config --descriptions --initial`
+
+... or ask he AI to help you set up a config to your liking `imc help "help me setup the imc config"`
 
 ### Check updates
 
