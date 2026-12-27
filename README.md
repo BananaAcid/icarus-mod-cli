@@ -265,7 +265,7 @@ then press `e` and select `1`
 
 Config file locations see `imc --help` (specific section `Config file:`) 
 
-For config keys see `imc config --descriptions --initial`
+For config keys see `imc config`
 
 ... or ask he AI to help you set up a config to your liking `imc help "help me setup the imc config"`
 
