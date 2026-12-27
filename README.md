@@ -268,7 +268,7 @@ For config keys see `imc config --descriptions --initial`
 
 ... or ask he AI to help you set up a config to your liking `imc help "help me setup the imc config"`
 
-### Check updates
+### Automation: Example check updates and handle result (Powershell)
 
 ```powershell
 $amount = ((.\imc mods update --json) -join "" | ConvertFrom-Json).summary.updates
@@ -279,6 +279,8 @@ else {
   Write-Host "Mod Updates available: NONE" 
 }
 ```
+
+For more automation logic / examples see [AUTOMATION.README.md](AUTOMATION.README.md)
 
 ### NexusMods link file selectors
 
