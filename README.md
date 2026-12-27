@@ -155,12 +155,15 @@ It creates merged mods compatible to [Jimk72/Icarus-Mod-Manager](https://github.
 - 🗹 added support for rclone, a way faster substitute for cyberduck cli (and less install problems on windows)
 
 ▼ >0.3.242 *WiP*
-<br>Highlight: TUI
-- ☐ a TUI
+<br>Highlight: linux support
 - ☐ bugfixing
 - ☐ cleanup
+- ☐ Linux find game / server -> wine prefix / bottles / proton ... try universal 
+- ☐ Update + check by specific --target (for modpack urls)
+- ☐ desktop start to trigger `imc setup all` ... for desktop users
 
 ▼ **future options**
+- ☐ a TUI
 - ☐ Maybe a WebUI + App window
 - ...
 
