@@ -156,6 +156,7 @@ It creates merged mods compatible to [Jimk72/Icarus-Mod-Manager](https://github.
 
 ▼ >0.3.242 *WiP*
 <br>Highlight: linux support
+- ☐ bugfixes
 - ☐ output modifications
 - ☐ cleanup
 - ☐ Linux find game / server -> wine prefix / bottles / proton ... try universal 
