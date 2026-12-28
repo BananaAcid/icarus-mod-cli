@@ -166,6 +166,7 @@ It creates merged mods compatible to [Jimk72/Icarus-Mod-Manager](https://github.
 
 ▼ **future options**
 - ☐ (maybe) Update + check by specific --target (for modpack urls)
+- ☐ more output should be using `[<identifier>] [...]` markers - better for automation script logs
 - ☐ more bugfixes
 - ☐ more output changes
 - ☐ a TUI
