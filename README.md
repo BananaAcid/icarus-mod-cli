@@ -156,19 +156,18 @@ It creates merged mods compatible to [Jimk72/Icarus-Mod-Manager](https://github.
 
 ▼ >0.3.242 *WiP*
 <br>Highlight: linux support
-- ☐ more bugfixes
-- ☐ output modifications
+- 🗹 more bugfixes
+- 🗹 more output should be using `[<identifier>] [...]` markers - better for automation script logs
 - 🗹 Linux: tries detecting Icarus in default wine prefixes: steam/proton installation, Lutris, Bottles, Heroic Games Launcher, UMU launcher
-- ☐ Update + check by specific --target (for modpack urls)
 - 🗹 desktop start to trigger `imc setup all` ... for desktop users
-- ☐ more output should be using `[<identifier>] [...]` markers - better for automation script logs
 - 🗹 `imc config "search term"` with glob support to find config keys/values
 - 🗹 `imc config set` and `reset` to set and clear a config key directly
 - 🗹 slow nexus mods search (replace live search with cache)
 
 ▼ **future options**
-- ☐ cleanup
+- ☐ (maybe) Update + check by specific --target (for modpack urls)
 - ☐ more bugfixes
+- ☐ more output changes
 - ☐ a TUI
 - ☐ Maybe a WebUI + App window
 - ...
