@@ -4,9 +4,28 @@
 document; human progress, warnings and errors go to **stderr**. Exit codes are unchanged by
 `--json`.
 
+Bare `imc` (no arguments) is not a JSON surface: without a `DO_SETUP` trigger it prints the human
+usage screen and exits `0`; with a `DO_SETUP` file next to the binary or `IMC_DO_SETUP` it runs the
+desktop first-run flow (`setup all` + extras, then the update offer / `setup repos` + `setup mods`
+on later starts) and prints human text only.
+
 This page is the reference for every command's `--json` shape: the commands overview, the general
 streamed layout (streamed row list + nested `summary`), the single-document summary commands, the
 unchanged info surfaces, message keys, MCP parsing and exit codes.
+
+**Human output markers `[<Tag>]`**: the non-`--json` output of the approved commands (repack/merge,
+`pack`, `deploy`, `mods extract`/`update`/`download` with names, `convert`/`--verify`, `setup
+<target>`/`all`) prefixes every non-empty line with one leading `[Tag]` or composite `[Tag] [Sub]`
+marker (`[Pack]`, `[Deploy]`, `[Extract]`, `[Download]`, `[Download] [Mod  i/N]` per named
+download item, `[Update]`, `[Update] [Mod  i/N]` per downloaded update item, `[Convert]`,
+`[Convert] [Verify]`, `[Setup] [<subcommand>]` incl. `[Setup] [all]`); stderr error lines add `[ERROR]` after the tag/sub (`[Tag] [ERROR] rest` or
+`[Tag] [Sub] [ERROR] rest`, bold bright red), stderr warning lines add `[WARNING]` in bold yellow
+(`console.warn` or a `Warning:`/`WARNING:` line on the error stream, redundant prefix dropped;
+Pack keeps `[Pack] [WARN]`), and setup info-only blocks put `ℹ️` after the tags on the first
+non-empty line with the message text bold cyan, see `COMMANDS.README.md`).
+Under `--json` markers are NEVER emitted: every JSON string, warning array
+and error triplet stays raw, human stderr lines are unmarked, and setup step `details[]` holds the
+raw human lines logged while the step ran.
 
 ## Commands overview
 
@@ -816,10 +835,22 @@ These emit one whole JSON document (no streamed list and no `summary` nesting ad
 
 ### 🟡 `imc config --json`
 
-Example: `imc config --json` (also `imc config --descriptions --json`, `imc config --initial --json`).
+Example: `imc config --json` (also `imc config --descriptions --json`, `imc config --initial --json`,
+with an optional search term such as `imc config "*path*" --json`).
 Pretty object of every config key with its resolved/effective value (`{key: value, ...}`);
 secrets masked. `--descriptions` returns `{key: description|null, ...}`; `--initial` returns the
 default values object; `--descriptions --initial` returns `{key: {description, initial}, ...}`.
+A search term filters the object to matching keys/values only; no match prints `{}` on stdout and
+the glob hint on stderr (still exit `0`).
+
+`imc config set <exact_config_key> <json-compatible value> --json` returns one document:
+`{ "action": "set", "key": "[key]", "value": [value], "changed": true|false }` (the key is always
+written explicitly to `config.json`, even when the value equals the package default);
+`imc config reset <exact_config_key> --json` returns
+`{ "action": "reset", "key": "[key]", "value": [default], "alreadyDefault": true|false, "changed": true|false }`
+and removes the key from `config.json`. Secret-like `value` fields are masked as `***`; an unknown
+key / bad value / write failure exits `1` with the normal failure document (`ok: false`, abort
+triplet).
 
 ```json
 {
@@ -1132,6 +1163,8 @@ stdout into one object (`structuredContent.data` is that object; e.g. `imc_setup
 `imc_mods_download` return `{ "<list>": [...], ok, error, summary }`). A legacy NDJSON fallback
 remains for any multi-line NDJSON stream. Tool descriptions document the nested `summary`,
 `total`, `checkedAt`, setup step `details` and the streamed deploy/convert/pack/repack lists.
+Calls made with `json: false` (or informational `imc_run` heads) return the human text output,
+which carries the CLI's `[Tag]` line markers; the default `--json` path never does.
 
 ## Exit codes
 

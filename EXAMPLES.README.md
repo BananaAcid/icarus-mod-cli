@@ -93,6 +93,7 @@ imc setup wiki --force          # refresh the local wiki from GitHub (failure le
 imc setup autocomplete          # install completions for the default shell (Windows: powershell; elsewhere $SHELL, else bash)
 imc setup autocomplete all      # install completions for every supported shell on this OS
 imc setup autocomplete bash     # one shell: bash | zsh | fish | pwsh | powershell (5.1, Windows only)
+                                # re-run setup autocomplete after an imc update: installed scripts embed a snapshot of the completion spec
 imc setup autocomplete --show bash > imc.bash   # print only the rendered script (no install, no --json)
 ```
 
@@ -167,6 +168,11 @@ imc config                 # every setting + its description (paths, dirs, AI ag
 imc config --json          # the same settings + resolved gameMods/permissiblePath (top-level)
 imc config --descriptions  # just key -> description (add --json for a JSON map)
 imc config --initial       # the original bundled package.json defaults
+imc config "*path*"        # search keys and values only (substring, or * / ? glob); no match hints a glob
+imc config apikey --json   # matching keys/values only, secret values masked as ***
+imc config set debug true  # set a package.json config key in the user store (JSON value: bool/num/null/array/object, quote strings; kept even if equal to default)
+imc config set mod_id_owner '"alice"'   # string values are JSON too (double-quoted)
+imc config reset debug     # remove the key from the user store; restores the package.json default
 imc week                   # current content update week, e.g. 260 (bare integer)
 imc week --json            # {"week": "260"} (string)
 imc status                 # offline verdict: needs a repack? needs a deploy? + engine/pak fingerprint
@@ -181,6 +187,7 @@ imc data --fresh           # also refetch the steamcmd game-update check
 imc game updates           # installed vs available build (game + dedicated server)
 imc game updates --json    # {week, cacheDir, cacheBuildIds, engine, apps:[...]}
 imc -v                     # version
+imc                        # no DO_SETUP trigger: full usage screen, exit 0
 imc -h                     # CLI help: the command surface (one screen)
 imc --help pack            # only the pack usage block (all continuation lines)
 imc --help setup ue4ss     # one command row (`--help=setup ue4ss` works too)
@@ -439,7 +446,7 @@ imc mods unpin SalJam_Workshop_Deployables  # restores files moved by a permanen
 ```
 
 `mods update all` re-downloads archives into the downloads store; it does **not** re-extract them,
-and it prints no comparison list (only the download lines and the final `Update all:` summary; run
+and it prints no comparison list (only the `[Update]`-marked download lines and the final `[Update]` summary; run
 bare `mods update` to see the compare report). Follow it with `imc mods extract <updated names>`
 before repacking. `--simple`/`-s` is only valid on the bare `mods update`, a mods listing (where it
 hides the `file:`/`modinfo:`/`repo:` columns) or the repo list (`imc repos` / `imc mods list`, where
@@ -674,6 +681,66 @@ indented continuation lines (`[SCRIPT]`, `[DATA]`, `[INFO]`, `[MODS]`). Colors a
 interactive terminal (or with `FORCE_COLOR`); captured output is plain, and the plain layout is
 identical with or without color.
 
+The other action commands prefix every non-empty human output line with one `[Tag]` marker:
+
+```text
+imc Alpha --deploy
+...
+[Pack] [PAK] packed 3 file(s) (repak) -> D:\work\out\Alpha_P.pak
+[Pack] [DEPLOY] Alpha_P.pak -> D:\Icarus\...\Paks\mods\Alpha_P.pak
+
+imc deploy
+[Deploy] Alpha_P.pak -> D:\Icarus\...\Paks\mods
+[Deploy] finished OK - all 1 upload(s) succeeded
+
+imc mods update all
+[Update] [Mod 1/1] Downloading "Some Mod" (exmodz) from ... to ...\downloads\Some_Mod.EXMODZ
+[Update] [Mod 1/1] Downloaded: ...\downloads\Some_Mod.EXMODZ
+
+[Update] 3 checked, 1 update(s), 1 downloaded, 0 failed, 0 warning(s)
+
+imc mods download "Some Mod" "Other Mod"
+[Download] [Mod 1/2] Downloading "Some Mod" (exmodz) from ... to ...\downloads\Some_Mod.EXMODZ
+[Download] [Mod 1/2] Downloaded: ...\downloads\Some_Mod.EXMODZ
+[Download] [Mod 2/2] Downloading "Other Mod" (pak) from ... to ...\downloads\Other_Mod_P.pak
+[Download] [Mod 2/2] Downloaded: ...\downloads\Other_Mod_P.pak
+
+[Download] Downloaded mods: Some Mod, Other Mod
+
+imc setup specs
+[Setup] [specs] EXMOD file specification written to ...\app_temp\exmod-specs.md
+
+imc convert ProbeMod --verify out\ProbeMod
+[Convert] [Verify] 1 verified, 0 failed (out\ProbeMod)
+
+imc pack --bogus          (stderr)
+[Pack] [ERROR] Unknown flag: --bogus
+
+imc mods extract ProbeMissing   (stderr)
+[Extract] [ERROR] No downloaded file found for: ProbeMissing ...
+```
+
+`imc mods extract <names>` uses `[Extract]`, `imc mods download <names>` uses `[Download]` with a
+per-mod `[Mod  i/N]` counter (`[Download] [Mod 1/2] ...`, padded to the width of `N`),
+`imc mods update all`/`<names>` uses `[Update]` with the same counter on each downloaded item
+(`[Update] [Mod 1/1] ...`; `all` counts update candidates, named counts operands; the closing
+summary stays `[Update] ...`),
+`imc convert` uses `[Convert]`, `imc convert --verify` uses `[Convert] [Verify]`,
+`imc setup <target>` uses `[Setup] [<target>]`, and `imc setup all` logs each step as
+`[Setup] [<step>]` with the closing `[Setup] [all]` line. Lines written to stderr as errors carry
+an extra `[ERROR]` marker after the leading tag/sub: `[Tag] [ERROR] rest` or
+`[Tag] [sub] [ERROR] rest` with `[ERROR]` and the message in bold bright red (convert's stderr
+notes such as `base:`/`diff:` render as `[Convert] [ERROR] base: ...`; verify errors as
+`[Convert] [Verify] [ERROR] ...`). Warning lines on stderr add `[WARNING]` in bold yellow
+instead (`[Tag] [WARNING] rest`; e.g. `[Setup] [ue4ss] [WARNING] Kept player-modified ...`), with
+a redundant `Warning: ` prefix dropped. Setup info-only blocks put `ℹ️` after the tags on the first
+non-empty line with the message text bold cyan, e.g.
+`[Setup] [autocomplete] ℹ️ shell completions are not installed by setup all - install them with: imc setup autocomplete <shell>|all`.
+The markers are in the plain text (also captured/piped); their
+colors come from the same gate as the pack log (per stream: stdout for logs, stderr for errors),
+and `--json` output never carries them. Full table:
+[`COMMANDS.README.md`](COMMANDS.README.md#human-output-markers).
+
 Merge several mods into one pak (default name `IMC_Merged_Mod_P.pak`):
 
 ```powershell
@@ -824,7 +891,12 @@ separate file (bare = `<basename>.md`). Both accept `<week>` and `<version>`; `-
 also `<name>`, `<basename>` and `<ext>`. `--readme-detailed` generates the uploaded readme from the
 merge-order `<pak base>.md` list (linked `[mod](#slug)` entries, duplicate suffixes) followed by each
 mod's readme under `## <mod>` (headings demoted +2, missing readme = `_No readme found for this
-mod._`; single-mod/pure-UE4SS artifacts get a synthesized one-entry list). It replaces the readme
+mod._`; single-mod/pure-UE4SS artifacts get a synthesized one-entry list). The generated readme
+carries the bold `**⚠️ UE4SS is required — current UE4SS core version: <v>.**` notice right below
+the title (version = `--with-ue4ss` → container `core.version` → config pin → installed managed
+core → `latest`) and, for 2+ mods, ends with the raw `<modpack ... />` tag after three newlines
+(sidecar tag wins; else the 2+-constituent `.modpack.json` without `id`; config `add_modpack_tag:
+false` omits the tag). It replaces the readme
 source only, so naming/embedding (`--compress`, `--readme`, `--name`) is unchanged; `summary`
 reports `readmeDetailed`. Target output and JSON redact `user:pass@`; compressed artifacts report their
 writer `backend`/`durationMs` (and log `(backend <name>, <ms> ms)`), and extracted artifacts report
@@ -921,9 +993,17 @@ imc pack MissingMod --type minimal                      # not local -> downloade
   `Icarus/Binaries/Win64/...`. Recorded in the recipe/manifest and `--json` `core`.
 - **⚠️ UE4SS notice**: the merged build's in-pak `readme.txt` (and the merge-order `<base>.md`)
   carries the bold `**⚠️ UE4SS is required — current UE4SS core version: <v>.**` line right below
-  the header (version = `--with-ue4ss` → container `core.version` → config pin → `latest`), except
-  `.modpack*` containers (`.MODPACKZ`/`.MODPACK7z`), which stay exempt (Q6). EXMODZ containers have
-  no content-root `readme.txt`.
+  the header (version = `--with-ue4ss` → container `core.version` → config pin → installed managed
+  core → `latest`), except `.modpack*` containers (`.MODPACKZ`/`.MODPACK7z`), which stay exempt (Q6).
+  EXMODZ containers have no content-root `readme.txt`.
+- **`<modpack ... />` tag**: a plain-repack merge-order `<pak base>.md` (2+ mods, every mode) ends
+  with the raw tag after three newlines: `<modpack version="..." createdAt="..." id="..."
+  week="..." gameBuild="..." engine="..." packMode="..." />` (fixed attr order, empty attrs skipped,
+  XML-escaped; no trailing newline). `deploy --readme-detailed` appends the same tag from the
+  sidecar or, when absent, from a 2+-constituent `.modpack.json` (without `id`); single-mod readmes
+  and in-pak `readme.txt` stay untagged. Config `add_modpack_tag` switches the tag on/off (default
+  `true`; `false` omits it from both generated readmes without touching the notice or the recipe).
+  `.modpack.json` `pack.version` is the real merged version (e.g. `1.0+2`), never hardcoded `1.0`.
 - **Repack stays data-only**: `imc <mods>` with UE4SS components keeps the `.pak` data-only and
   carries the components beside it at `<app_temp>\repack_build\<build>\ue4ss\Mods\<Name>\`
   (`[Pack] [INFO] UE4SS components carried (N): ... - they are not inside the pak`). `--deploy`
@@ -1033,6 +1113,12 @@ The agent picks `imc_mods_list` -> `imc_mods_download` -> `imc_mods_extract` -> 
 calls `imc_run` with the equivalent argv. Results are the real CLI's JSON plus the exit code, so a
 failed pack is visible as `isError` instead of a successful-looking text blob. `--edit` is refused
 over MCP; run it in a terminal.
+
+Config over MCP uses `imc_config`: `{ "search": "*path*" }` searches keys/values (secret values
+stay masked as `***`), while `{ "action": "set", "key": "debug", "value": "true" }` and
+`{ "action": "reset", "key": "debug" }` edit the user `config.json` store (`set` keeps the key even
+when equal to the package default; only `reset` removes it). Full schema/examples:
+[`APIENDPOINTS.README.md`](APIENDPOINTS.README.md#41-config-and-status-tools).
 
 ## License and third-party notices
 

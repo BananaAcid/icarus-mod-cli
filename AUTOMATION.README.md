@@ -109,15 +109,38 @@ triplets and the whole contract: [`JSONOUTPUT.README.md`](JSONOUTPUT.README.md).
 interactive progress block - a throttled two-row pip/uv-style download display for repo mod
 downloads, the `setup` tool installers, `imc update` and `setup wiki`, shown only when stdin,
 stdout and stderr are all real non-dumb terminals and not `--json`; `--no-progress` /
-`IMC_NO_PROGRESS=1` disables it). A non-empty stderr is not
+`IMC_NO_PROGRESS=1` disables it). The transient progress rows are written straight to stderr and
+carry no `[Tag]` marker; they are erased before the buffered marked lines (`[Download] [Mod  i/N]`,
+`[Update] [Mod  i/N]`, ...) are flushed. A non-empty stderr is not
 a failure signal; use the exit code. Expected user errors are one line on stderr with no stack;
 unexpected errors print `Main error:` plus a stack.
 
-**Color:** one gate covers every colored surface (the `--help` screen, the ` | ` mod-listing rows,
-the `mods update` compare table, the pack/merge log lines, the download progress bar and the
-`imc://`/`nxm://` handler result line): `NO_COLOR` disables, `FORCE_COLOR`
+**Human output markers:** the human output of repack/merge (`imc <mods…>`, `--modlist`, `--deploy`),
+`imc pack`, `imc deploy`, `imc mods extract <names>`, `imc mods update all`/`<names>`,
+`imc mods download <names>`, `imc convert`/`--verify` and `setup <target>`/`setup all` prefixes
+every non-empty line with one `[Tag]` marker (`[Pack] [ACTION]`/`[Mod  x/N] [ACTION]` for
+pack/repack, `[Deploy]`, `[Extract]`, `[Download]` (+ `[Mod  i/N]` per named download item),
+`[Update]` (+ `[Mod  i/N]` per downloaded update item), `[Convert]`, `[Convert] [Verify]`,
+`[Setup] [<subcommand>]` incl. `[Setup] [all]`).
+Error lines on stderr add `[ERROR]` after the tag/sub (`[Tag] [ERROR] rest` or
+`[Tag] [Sub] [ERROR] rest`, bold bright red, e.g. `[Pack] [ERROR] Unknown flag: --bogus` or
+`[Extract] [ERROR] No downloaded file found for: ...`). Warning lines on stderr add `[WARNING]`
+instead (`[Tag] [WARNING] rest` / `[Tag] [Sub] [WARNING] rest`, bold yellow, `console.warn` or a
+`Warning:`/`WARNING:` line on the error stream with the redundant prefix dropped; Pack scopes
+keep `[Pack] [WARN]`). Setup info-only blocks put `ℹ️` after the tags on their first non-empty
+line and paint the message text bold cyan (e.g. `[Setup] [autocomplete] ℹ️ ...`). The markers are part of the plain text,
+so captured/piped logs carry them
+too and a scheduled script can match lines by tag; blank lines stay blank. They are
+never emitted under `--json` (JSON fields, warnings and setup step `details[]` stay raw). Full
+table: [`COMMANDS.README.md`](COMMANDS.README.md#human-output-markers).
+
+**Color:** one gate covers every colored surface (the `--help` screen, the `[Tag]` human output
+markers, the `imc config` report and search output, the ` | ` mod-listing rows, the `mods update`
+compare table, the pack/merge log lines, the download progress bar and the `imc://`/`nxm://` handler
+result line): `NO_COLOR` disables, `FORCE_COLOR`
 (any value except `0`/`false`) forces - even into a pipe - and otherwise only the interactive
-console gets ANSI. So a
+console gets ANSI (markers use the stream's own gate: stdout for log lines, stderr for error
+lines). So a
 captured or redirected stdout is plain, `$out = imc mods 2>&1` stays parseable without stripping
 escape codes, and an explicit `FORCE_COLOR` is the supported way to keep color in a log. `--json`
 never carries ANSI. The `-s`/`--simple` listing flag is a text shortcut for the same reason:
@@ -127,6 +150,9 @@ refused).
 **Filtered help:** `imc --help <command|--option>` prints only the matching help block(s) (for
 docs lookup or agent tooling; unknown topics exit `1`, or emit `{ok:false, error:["abort",
 "USAGE_INVALID","Unknown help topic: <topic>"], summary:{}}` with `--json`). Exit code `0`.
+Bare `imc` (no arguments) prints the full help screen and exits `0`; it only runs the desktop
+`DO_SETUP` start-up flow when a `DO_SETUP` file sits next to the binary or `IMC_DO_SETUP` is set,
+and it never runs for invocations that pass arguments.
 
 **Inline images:** `imc mods "<term>" --image` (alias `-i`) is a human-TTY option only and is refused with
 `--json`, so it is not scriptable. For automation read `imageURL` from the `mods --json` records.
@@ -144,7 +170,12 @@ list summary carries `total`. Single-document summary commands (`repos`, `mods m
 `mods pin`/`unpin`, `unpack`) nest their totals under `summary`; `config`, `week`, `status`,
 `data`, `game updates`, `update`, `help --json` and `help --prompts --json` keep their own
 whole-document shapes. `imc config --json` includes the resolved `gameMods` and `permissiblePath`
-as top-level keys; pak/repack returns `{mods, ok, error, summary:{pak, deployed, week, engine,
+as top-level keys; a search term (`imc config "*path*" --json`) filters that object to matching
+keys/values only (no match: `{}` on stdout, glob hint on stderr, exit `0`), `imc config set <key>
+<json> --json` returns `{action:"set", key, value, changed}` (the key is always written explicitly,
+even when equal to the package default), and `imc config reset <key>
+--json` returns `{action:"reset", key, value, alreadyDefault, changed}` (removes the key; secret values masked;
+unknown key/bad JSON exits `1` with `ok:false`); pak/repack returns `{mods, ok, error, summary:{pak, deployed, week, engine,
 modpack?, total, warnings}}`; `imc status --json` is the offline repack/deploy verdict. Archive
 operations name the backend and elapsed time in text (`(backend <name>, <ms> ms)` where applicable)
 and in JSON (`backend`/`durationMs` on `unpack`, `mods extract`, `deploy`, `pack`/repack, `setup`
@@ -709,8 +740,11 @@ every run. A repack's merged spec states the effective `type` in the same header
 A plain repack with UE4SS components keeps the `.pak` data-only: the folders land beside the build
 at `<app_temp>\repack_build\<build>\ue4ss\Mods\<Name>\` (info line `UE4SS components carried (N): ...
 - they are not inside the pak`), ready for `--deploy` or a later `imc pack`. A merge-order
-`.md` and in-pak `readme.txt` carry the `⚠️ UE4SS` notice (non-`.modpack*` builds; version = config
-pin else `latest`).
+`.md` and in-pak `readme.txt` carry the `⚠️ UE4SS` notice (non-`.modpack*` builds; version = explicit
+version / container `core.version`, else config pin, else the installed managed core, else
+`latest`); for 2+ mods the merge-order `.md` also ends with the raw `<modpack ... />` tag after
+three newlines unless config `add_modpack_tag` is `false` (`.modpack.json` `pack.version` = real
+merged spec version, e.g. `1.0+2`).
 
 A bash equivalent:
 
@@ -817,7 +851,9 @@ A remote target also prints the reminder that the server
 host needs `imc setup ue4ss` (Lua/C++ add-ons such as mod 367 need UE4SS on the server and on
 players). `--readme-detailed` includes the bold `⚠️ UE4SS is required — current UE4SS core
 version: <v>.**` notice right below the title (version = `--with-ue4ss` → container `core.version` →
-config pin → `latest`).
+config pin → installed managed core → `latest`) and, for 2+ mods, ends with the raw `<modpack ... />`
+tag after three newlines (sidecar tag wins; else the 2+-constituent `.modpack.json` recipe without
+`id`); config `add_modpack_tag: false` omits the tag.
 
 ### 2.6 Set a scheduler task
 
@@ -1131,7 +1167,7 @@ APPLY=1 DEPLOY=1 WEEK=260 ./sync.sh
   `--data`, or the base ladder on convert: no flag = installed build).
 - `mods update all` downloads; `mods extract` applies; the packer reads the extracted tree.
   Non-`--json` `mods update all` prints no comparison list: only the download lines and the final
-  `Update all:` summary (warnings are counted there; use bare `mods update` or `--json` for the
+  `[Update]` summary (warnings are counted there; use bare `mods update` or `--json` for the
   per-mod compare report).
 - NexusMods free-account downloads need `--nexusmods-allow-open` (`-n`) on online `mods download
   <mod> ...`, `mods update <mod> ...`/`all`/`*`, or repack/pack with inputs (`imc <mod> ...`,

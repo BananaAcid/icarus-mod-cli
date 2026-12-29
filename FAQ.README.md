@@ -91,6 +91,18 @@ only that usage/option block prints (continuation lines included); `imc --help r
 bare `imc <mod> ...` entry. An unknown topic exits `1` with `Unknown help topic: <topic>`. If you
 are running from a source checkout, the equivalent is `bun imc.ts -h`.
 
+Bare `imc` (no arguments) prints the same full usage screen and exits `0`. The desktop setup
+variant of the release, `<release zip stem>_setup.zip` (`imc-windows-x64_setup.zip`,
+`imc-linux-x64_setup.zip`; Windows and Linux only, built by `builder/build_bun.mjs --release`),
+adds a `DO_SETUP` file next to the binary (default content: `autocomplete` then `7zip`): running
+bare `imc` there shows version info, runs `setup all`
+plus any extra setup step names listed in `DO_SETUP` or `IMC_DO_SETUP="autocomplete,wiki,..."`,
+and records the version in `run.json` under the cache dir (`<app_temp_dir>\run.json`) only after
+success. Later bare starts of a recorded version check `imc update` (offering to install a newer
+release interactively) and refresh `setup repos` + `setup mods`, then wait for a key. The normal
+release zips have no `DO_SETUP`, so bare `imc` there just prints usage, and `imc update` never
+selects a `*_setup.zip` asset for self-update.
+
 Keep the binary current with `imc update` (list published releases and mark the running one) or
 `imc update latest` (install the newest stable). A source run refuses to replace itself but still
 prints the report.
@@ -127,7 +139,7 @@ imc-handler -> 7-Zip -> uassetapi (report) -> pak tool -> ue4ss -> game data -> 
 | `setup rclone [now] [--json]` | **recommended** upload helper for `imc deploy`: reports whether `rclone` is installed (on `PATH` or in `config.rclone_dir`) and prints why to install it - much faster parallel `ftp(s)`/`dav(s)` and cloud uploads (`s3`, `b2`, `azure`, `smb`, `swift`, `gcs`, `onedrive`, ...), whole-folder uploads, skips files already equal (retried uploads continue), no FTP data-session TLS quirks - plus install commands (`imc setup rclone now`, `winget install Rclone.Rclone`, `choco install rclone`, `scoop install rclone`, `brew install rclone`, https://rclone.org/install/) and `rclone version`. Info mode never installs; `now` downloads the pinned rclone release into `config.rclone_dir` (default `<app_temp_dir>\rclone`), verifies `rclone version`, and reuses a cached binary that already matches the pin. `setup all` runs it (before `opencode`, never downloading): status when installed, full instructions otherwise |
 | `setup duckcli` | Cyberduck CLI (`duck`) instructions (information only; **not run by `setup all`**): `duck` is the fallback for `imc deploy` `ftp(s)`/`dav(s)` and mapped cloud targets (`s3`, `b2`, `azure`, `smb`, ...) when rclone is missing/fails, and the only transport for unmapped URL schemes |
 | `setup wiki` | downloads the repo's `wiki/` tree from GitHub into `<app_temp_dir>\wiki` (`index.md` + `pages/*.md`) so `imc help` reads the wiki locally; an existing copy is reused unless `--force` refreshes it, and a failed download leaves the existing copy untouched. Inside `setup all` it is info-only: reports the local wiki state and prints `imc setup wiki [--force]`, never downloading |
-| `setup autocomplete [<shell>\|all] [--show]` | installs per-user shell completions from one shared spec (`app/autocomplete/spec.json`) rendered into embedded per-shell templates: writes the script under `%LOCALAPPDATA%\imc\autocomplete` (Windows) or `${XDG_DATA_HOME:-~/.local/share}/imc/autocomplete` (elsewhere) and one managed `# >>> imc autocomplete >>>` block into the shell rc/profile (`~/.bashrc`, `~/.zshrc`, PowerShell profile; fish is a drop-in at `~/.config/fish/completions/imc.fish`). Shells: `bash`, `zsh`, `fish`, `pwsh`, `powershell` (Windows PowerShell 5.1, installs on Windows only) or `all`; omitted = this shell (Windows: `powershell`; elsewhere the `$SHELL` basename, else `bash`). `--show [<shell>]` prints only the script to stdout for redirection (`imc setup autocomplete --show > imc.bash`) and installs nothing (cannot combine with `--json` or `all`). Re-running is idempotent. Inside `setup all` it is info-only: prints `imc setup autocomplete <shell>\|all` and never edits rc/profile files. No AI prompt template is shipped for completions - use `imc help` |
+| `setup autocomplete [<shell>\|all] [--show]` | installs per-user shell completions from one shared spec (`app/autocomplete/spec.json`) rendered into embedded per-shell templates: writes the script under `%LOCALAPPDATA%\imc\autocomplete` (Windows) or `${XDG_DATA_HOME:-~/.local/share}/imc/autocomplete` (elsewhere) and one managed `# >>> imc autocomplete >>>` block into the shell rc/profile (`~/.bashrc`, `~/.zshrc`, PowerShell profile; fish is a drop-in at `~/.config/fish/completions/imc.fish`). Shells: `bash`, `zsh`, `fish`, `pwsh`, `powershell` (Windows PowerShell 5.1, installs on Windows only) or `all`; omitted = this shell (Windows: `powershell`; elsewhere the `$SHELL` basename, else `bash`). `--show [<shell>]` prints only the script to stdout for redirection (`imc setup autocomplete --show > imc.bash`) and installs nothing (cannot combine with `--json` or `all`). Re-running is idempotent (an identical script logs `already up to date`; a changed script is rewritten, so re-run after an imc update to refresh the embedded completion spec). Inside `setup all` it is info-only: prints `imc setup autocomplete <shell>\|all` and never edits rc/profile files. No AI prompt template is shipped for completions - use `imc help` |
 | `setup imc-handler` | registers `imc://` links to `imc mods download` for the current user; `--unregister` / `--dry-run` |
 
 `setup all` ends by printing the only target it did **not** trigger: the unselected pak tool
@@ -185,7 +197,27 @@ corrupt dump cannot survive) and every table `data.pak` ships is written.
 `imc config` is the authority for every path and setting. `imc config --json` adds the resolved
 deploy folder as the top-level `gameMods` key and the Config-Location base as `permissiblePath`
 (the other directories stay as relative config values; `imc config --descriptions` prints just
-key/description).
+key/description). On an interactive terminal the report is colorized like `imc --help`; piped
+output and `--json` stay plain (`NO_COLOR`/`FORCE_COLOR` follow the shared color gate).
+
+To find a setting without scrolling, pass a quoted search term: it matches keys and values only
+(never descriptions), case-insensitively, and `*`/`?` work as globs (`imc config "*path*"`). A term
+that matches nothing exits `0` and prints a hint with a glob example so you can broaden it.
+
+You can also change or undo a single setting without editing `config.json` by hand:
+
+```powershell
+imc config set icarus_content_path '"D:\\SteamLibrary\\steamapps\\common\\Icarus\\Icarus\\Content"'
+imc config set debug true
+imc config reset debug
+```
+
+`set` only accepts keys that exist in the bundled `package.json` config (a typo exits `1` with
+`does not exist`), and its value is **JSON**: strings need double quotes, booleans/numbers/`null`/
+arrays/objects are JSON literals. `set` writes the key explicitly to `config.json` even when the
+value equals the shipped default, so a deliberate default stays visible in the store and shows
+`[store]` in `imc config`; only `reset` removes it. `reset` removes the key so the shipped default
+applies again; resetting a key that is not in `config.json` is fine and changes nothing.
 
 The important settings:
 
@@ -210,19 +242,28 @@ The important settings:
 | `pak_tool` | `"repak"` (default) or `"unrealpak"`: the pak backend tried first; the other stays as fallback |
 | `ue4ss_core_version` | UE4SS core version pin (`null`/empty = unpinned/latest GitHub release, no pin). Set by `setup ue4ss --pin`, cleared by `--unpin`; installed/required by `setup ue4ss`, `setup all`, deploy auto-install and `repack --deploy`. Any non-version value exits `1` and writes nothing |
 | `ue4ss_win64_dir` | optional override for the game's `Binaries\Win64` folder used by `setup ue4ss`, deploy auto-install and `repack --deploy` (dedicated servers / non-standard installs); null = derive from `icarus_content_path` |
+| `add_modpack_tag` | `true` (default): append the raw `<modpack ... />` tag to generated 2+ mod readmes (repack merge-order `<pak base>.md` and `deploy --readme-detailed`); `false`: omit the tag from both. The ⚠️ UE4SS notice and the `.modpack.json` recipe/`pack.version` are unaffected |
 | `permissible_path_overwrite` | pin where `config.json`/`prompts.json`/`registry.json` live: `"appdir"`, `"home"` or `"sysappdata"`; unset = automatic (home → per-user data dir → app dir) |
 
-`config.json` next to `imc` holds **sparse overrides**; anything not set there falls back to the
-shipped defaults. A relative path is resolved against the folder named in the table in
+`config.json` next to `imc` holds the values you set (normally sparse overrides, plus any key you
+explicitly set to its default); anything not set there falls back to the shipped defaults. A
+relative path is resolved against the folder named in the table in
 [`EXAMPLES.README.md`](EXAMPLES.README.md#1-look-at-the-install).
 
-If the game is in a non-default Steam library, set `icarus_content_path` first:
+On Linux, installs under native/Flatpak/Snap Steam, Lutris, SteamCMD/standalone server folders,
+Bottles, Heroic Games Launcher (Epic/GOG/Amazon/sideload libraries and `GamesConfig` wine prefixes)
+and UMU launcher default prefixes (`~/Games/umu/<GAMEID>`, `~/Games/<store>`) are discovered
+automatically too (a client install is preferred over the dedicated server; `icarus_content_path` is
+then `<install root>/Icarus/Content`). On Windows a non-default Steam
+library is found through the Steam registry/libraryfolders; if discovery still misses your install,
+set `icarus_content_path` first:
 
 ```powershell
 imc config --json
 ```
 
-and edit `config.json` next to `imc`. Then verify:
+and edit `config.json` next to `imc`, or set it with
+`imc config set icarus_content_path '"<path to Icarus\\Content>"'`. Then verify:
 
 ```powershell
 imc status
@@ -620,7 +661,7 @@ paks cannot be read by repak, so `setup data` refuses and `imc data` warns; see
 | 1. see the game state | `imc game updates` | installed vs available build, client and dedicated server, plus the engine/pak fingerprint |
 | 2. refresh the data cache | `imc setup data` | makes the new build the merge base |
 | 3. compare installed mods | `imc mods update` | shows updates and warnings |
-| 4. download updates | `imc mods update all` | downloads only, does not extract; prints only download lines + the `Update all:` summary (no compare list - step 3 shows it) |
+| 4. download updates | `imc mods update all` | downloads only, does not extract; prints only `[Update] [Mod  i/N]` download lines + the `[Update]` summary (no compare list - step 3 shows it) |
 | 5. re-extract | `imc mods extract <names>` | makes the new versions visible to the packer |
 | 6. check the verdict | `imc status` | needs repack? needs deploy? |
 | 7. build and deploy | `imc --modlist mods.txt --deploy --week` | one merged pak for the current week |
@@ -788,7 +829,12 @@ imc ModA ModB --deploy --week        # current week
   copies them to `<Win64>\ue4ss\Mods\<Name>\` (or the `UE4SS-settings.ini` `ModsFolderPath`). An
   unmanaged/partial core is refused and the side components are skipped.
 - A merged build's in-pak `readme.txt` and the merge-order `.md` carry the bold `⚠️ UE4SS is
-  required — current UE4SS core version: <v>.**` notice (version = config pin, else `latest`).
+  required — current UE4SS core version: <v>.**` notice (version = explicit version / container
+  `core.version`, else config pin, else the installed managed core, else `latest`). For 2+ mods the
+  plain-repack merge-order `.md` ends with the raw `<modpack version="..." createdAt="..." id="..."
+  week="..." gameBuild="..." engine="..." packMode="..." />` tag after three newlines (empty
+  attributes skipped; no trailing newline; config `add_modpack_tag: false` omits it). `.modpack.json`
+  `pack.version` is the real merged spec version (e.g. `1.0+2` after a bump), not a hardcoded `1.0`.
 - `--week` adds the `w<week>` subfolder under the game mods folder.
 - A failed pack (exit `3`) never deploys.
 
@@ -1024,7 +1070,10 @@ normalized) or `extracted_dir/<mod>/` (recursive); a missing readme leaves `_No 
 this mod._` in its section. Single-mod/pure-UE4SS artifacts synthesize a one-entry list from the
 artifact/UE4SS name. The generated readme carries the bold `⚠️ UE4SS is required — current UE4SS
 core version: <v>.**` notice right below the title (version = `--with-ue4ss` → container
-`core.version` → config pin → `latest`). Upload naming is unchanged: uncompressed uploads the detailed file as
+`core.version` → config pin → installed managed core → `latest`). For 2+ mods the generated file
+ends with the raw `<modpack ... />` tag after three newlines (sidecar tag wins; else a
+2+-constituent `.modpack.json` without `id`); config `add_modpack_tag: false` omits the tag.
+Upload naming is unchanged: uncompressed uploads the detailed file as
 `<pak>.readme.md` (or the `--readme <template>` name); `--compress` embeds it in the archive, with
 a separate sidecar only when `--readme` is given. Exit codes: `0` all uploaded, `1` none or a usage
 error, `2` partial.
@@ -1095,9 +1144,11 @@ Rules worth knowing:
   `Icarus/Binaries/Win64/...`. The core is recorded in the recipe/manifest and `--json` `core`.
 - **⚠️ UE4SS notice**: the merged build's in-pak `readme.txt` and the merge-order `.md` carry the
   bold `**⚠️ UE4SS is required — current UE4SS core version: <v>.**` line right below the header
-  (version = `--with-ue4ss` → container `core.version` → config pin → `latest`), except
-  `.modpack*` containers (`.MODPACKZ`/`.MODPACK7z`), which stay exempt. EXMODZ containers have no
-  content-root `readme.txt`.
+  (version = `--with-ue4ss` → container `core.version` → config pin → installed managed core →
+  `latest`), except `.modpack*` containers (`.MODPACKZ`/`.MODPACK7z`), which stay exempt. EXMODZ
+  containers have no content-root `readme.txt`. `.modpack.json` `pack.version` records the real
+  merged spec version (e.g. `1.0+2`), not a hardcoded `1.0`; 2+ mod generated readmes end with the
+  raw `<modpack ... />` tag after three newlines (config `add_modpack_tag: false` omits the tag).
 - **`--preset <name>`** expands to a mod-manager format: `jkimm` (alias `exmod`) → `exmod` +
   `exmodz`; `cfimm` (alias `patch`) → `patch` + `patchzip`; `slimm` (alias `bundle`) → `bundle` + `bundlezip`;
   `imcmm` (alias `modpack`) → `patch` + `modpack7z`. Names/aliases are case-insensitive. Flags
@@ -1737,9 +1788,26 @@ network):
 - **Exit code** is the reliable signal: `0` success, `1` total failure/usage, `2` partial batch,
   `3` setup or pack failure.
 - **stdout** is the result; **stderr** carries warnings, conflicts and errors. A non-empty stderr
-  is not automatically a failure; check the exit code. Pack/merge output is tagged
-  (`[Mod  x/N] [ACTION]`, `[Pack] [ACTION]`, continuation lines indented to the tag width) and
-  colored only on an interactive terminal or with `FORCE_COLOR`; `--json` stays plain.
+  is not automatically a failure; check the exit code. Human output is tagged: repack/merge and
+  `imc pack` use `[Mod  x/N] [ACTION]` / `[Pack] [ACTION]` (continuation lines indented to the tag
+  width), and the other action commands prefix every non-empty line with one leading marker:
+  `[Deploy]`, `[Extract]`, `[Download]`, `[Update]`, `[Convert]`, `[Convert] [Verify]`, or
+  `[Setup] [<subcommand>]` (incl. `[Setup] [all]`) (e.g. `[Update] 3 checked, 1 update(s), ...`,
+  `[Setup] [specs] EXMOD file specification written ...`; named `mods download` and the download
+  pass of `mods update` add a per-item `[Mod  i/N]` counter: `[Download] [Mod  i/N] ...` /
+  `[Update] [Mod  i/N] ...`). Error lines on stderr add `[ERROR]` after the tag/sub:
+  `[Tag] [ERROR] rest` or `[Tag] [sub] [ERROR] rest` (e.g. `[Extract] [ERROR] No downloaded
+  file found for: ...`, `[Pack] [ERROR] Unknown flag: --bogus`, `[Convert] [Verify] [ERROR] ...`),
+  with `[ERROR]` and the message in
+  bold bright red. Warning lines on stderr add `[WARNING]` in bold yellow instead
+  (`[Tag] [WARNING] rest`, `console.warn` or a `Warning:`/`WARNING:` line on the error stream,
+  redundant prefix dropped; e.g. `[Setup] [ue4ss] [WARNING] Kept player-modified ...`), and
+  setup info-only blocks put `ℹ️` after the tags on their first non-empty line with the message
+  text bold cyan (e.g. `[Setup] [autocomplete] ℹ️ shell completions are not installed by setup all ...`).
+  The markers are in the plain text too (captured/piped logs and stderr lines
+  keep them); they are colored per tag (and per stream: stdout for logs, stderr for errors) only
+  on an interactive terminal or with `FORCE_COLOR`, and `--json` stays plain without any markers.
+  Table: [`COMMANDS.README.md`](COMMANDS.README.md#human-output-markers).
 - Add `--json` for a machine-readable document. Every command's stdout is **one valid JSON
   document**. Multi-item commands stream the domain list (`{"mods": [`, `{"deployed": [`,
   `{"targets": [` or `{"steps": [`), one compact row per item with `ok`/`error`/`name` + payload,
@@ -1891,6 +1959,17 @@ scheduled task uses absolute paths and the same `config.json` as your interactiv
 
 - Exit codes: `0` success, `1` total failure/usage, `2` partial batch, `3` setup/pack failure.
 - `--json` on every command; stdout is machine-only, warnings go to stderr.
+- Human (non-`--json`) output of repack/merge, `pack`, `deploy`, named `mods download`/`extract`/
+  `update`, `convert`/`--verify` and `setup <target>`/`all` starts every non-empty line with one
+  leading marker: `[Tag]` or composite `[Tag] [Sub]` (`[Pack]`, `[Deploy]`, `[Extract]`,
+  `[Download]`, `[Download] [Mod  i/N]`, `[Update]`, `[Update] [Mod  i/N]`, `[Convert]`,
+  `[Convert] [Verify]`, `[Setup] [<subcommand>]` incl. `[Setup] [all]`); stderr error lines add `[ERROR]` after the
+  tag/sub (`[Tag] [ERROR] rest` / `[Tag] [Sub] [ERROR] rest`, bold bright red) and top-level
+  errors use the command's root scope (e.g. `[Pack] [ERROR] Unknown flag: --bogus`); stderr
+  warning lines add `[WARNING]` in bold yellow (redundant `Warning: ` prefix dropped; Pack scopes
+  keep `[Pack] [WARN]`) and setup info-only blocks put `ℹ️` after the tags on their first
+  non-empty line (message bold cyan); markers never appear in `--json` documents or setup step
+  `details[]`.
 - `mods download` / `mods extract` / `mods update` (named, bare, `all`) / `deploy` / `convert` /
   repack / `setup <target>` and the listing/search commands stream **one valid JSON document** as
   described in [`JSONOUTPUT.README.md`](JSONOUTPUT.README.md): `{"mods": [` (or `{"deployed": [`,

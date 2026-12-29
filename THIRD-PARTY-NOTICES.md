@@ -39,8 +39,8 @@ The shipped product carries third-party code in these forms:
 > This file is not legal advice. It is the attribution bundle for the components above.
 > Keep it in the repository, link it from the README and the release notes, and ship it
 > **together with `LICENSE` in the same release archive** (e.g. `imc-windows-x64.zip` holds
-> `imc-windows-x64.exe`, `LICENSE` and this file). Never publish the bare executable without
-> them.
+> `imc.exe`, `LICENSE` and this file; `imc-linux-x64.zip` / `imc-linux-arm64.zip` hold `imc`,
+> `LICENSE` and this file). Never publish the bare executable without them.
 
 ## Rust / WebAssembly backend
 

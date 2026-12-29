@@ -14,6 +14,11 @@ reads (registries, NexusMods, SteamCMD, GitHub releases), for reference and debu
 `imc` below means the installed executable (`imc.exe`). From a source checkout use `bun imc.ts` with
 the same arguments. Examples use `http://127.0.0.1:7331/mcp`, the default bind.
 
+The bare-invocation `DO_SETUP` desktop start-up flow (a `DO_SETUP` file next to the binary or
+`IMC_DO_SETUP`; `setup all` + extras and `run.json` first-run tracking) is not reachable through
+MCP: tool calls and `imc_run` always pass explicit command arguments, so they never trigger it.
+Bare `imc` without the trigger prints usage and exits `0`.
+
 ---
 
 ## 1. Start the server
@@ -173,7 +178,7 @@ Live response (`id` echoed, version `0.1.149`):
       "title": "imc MCP server",
       "version": "0.1.149"
     },
-    "instructions": "Tools wrap the local `imc` CLI. Prefer the typed tools; `imc_run` executes any argv. Every call runs the real CLI in a child process. `--edit` and waiting help sessions are unavailable over MCP."
+    "instructions": "Tools wrap the local `imc` CLI. Prefer the typed tools; `imc_run` executes any argv. Every call runs the real CLI in a child process. `--edit` and waiting help sessions are unavailable over MCP. `--json` calls never carry the CLI human `[Tag]` output markers; human text (`json:false` or informational runs) keeps them, stderr error lines carry `[Tag] [ERROR] rest`, stderr warning lines carry `[Tag] [WARNING] rest` (bold yellow), and setup info-only blocks put `ℹ️` after the tags on their first non-empty line."
   }
 }
 ```
@@ -398,14 +403,24 @@ A batch of only notifications returns `202`. `[]` returns `400 -32600`.
 All 22 tools map to real CLI argv. `--json` is appended by default for every command wrapper and
 for `imc_run` (except `imc_help`, `imc_version` and informational `imc_run` heads such as
 `--help`/`--version`). `json: false` omits it; the tool then returns the human text output in
-`structuredContent.stdout`/`stderr`. Arguments map to flags as
-shown; arrays become repeatable flags; `filters` becomes repeated `-f`.
+`structuredContent.stdout`/`stderr` - that text is the CLI's plain output, including the `[Tag]`
+/ composite `[Tag] [Sub]` line markers of the approved commands (`[Pack]`, `[Deploy]`,
+`[Extract]`, `[Download]`, `[Download] [Mod  i/N]` per named download item, `[Update]`,
+`[Update] [Mod  i/N]` per downloaded update item, `[Convert]`, `[Convert] [Verify]`,
+`[Setup] [<subcommand>]` incl. `[Setup] [all]`, with
+`[ERROR]` on stderr error lines: `[Tag] [ERROR] rest` / `[Tag] [Sub] [ERROR] rest`, and
+`[WARNING]` on stderr warning lines: `[Tag] [WARNING] rest` (bold yellow, redundant `Warning: `
+prefix dropped; Pack scopes keep `[Pack] [WARN]`); setup info-only blocks put `ℹ️` after the tags
+on their first non-empty line with bold cyan message text; see
+[`COMMANDS.README.md`](COMMANDS.README.md#human-output-markers)). The default `--json` path never
+contains markers: JSON fields, warning/error strings and setup step `details[]` stay raw. Arguments
+map to flags as shown; arrays become repeatable flags; `filters` becomes repeated `-f`.
 
 | tool | CLI it runs | arguments |
 | --- | --- | --- |
 | `imc_help` | `--help [topic]` | `topic` (optional command or `--option`, prints only that entry block) |
 | `imc_version` | `--version` | none |
-| `imc_config` | `config` | `descriptions`, `initial`, `json` |
+| `imc_config` | `config` | `search`, `action`, `key`, `value`, `descriptions`, `initial`, `json` |
 | `imc_week` | `week` | `json` |
 | `imc_status` | `status` | `json` |
 | `imc_repos` | `repos` | `fresh`, `simple`, `json` |
@@ -443,7 +458,18 @@ Enum/format values:
   and `container: "bundlezip"` pair only with each other; 7z envelopes try installed 7-Zip first
   with the embedded 7z wasm fallback; `archive_backend: "native"` needs 7-Zip).
 - `diff` (`imc_convert`): `"auto"` (default), `"forward"` or `"2way"`.
-- `action`: `"pin"` (default) or `"unpin"`.
+- `action`: for `imc_mods_pin`, `"pin"` (default) or `"unpin"`; for `imc_config`, `"set"` (writes
+  `key` = raw-JSON `value` explicitly to the user `config.json`, kept even when equal to the package
+  default, shown as `[store]` in `imc config`) or `"reset"` (removes `key`, restoring the default).
+- `search` (`imc_config`): optional search term over config keys and displayed/masked values only
+  (never descriptions); without `*`/`?` a case-insensitive substring, with `*`/`?` an anchored
+  whole-string glob (e.g. `"*path*"`). A no-match call exits `0` with `{}` on stdout and the glob
+  hint on stderr. Not valid with `action`.
+- `key` / `value` (`imc_config`): `key` is the exact package.json `config` key for
+  `action: "set"`/`"reset"` (unknown key errors `does not exist`); `value` is the raw JSON value for
+  `set` (strings are JSON, e.g. `"\"alice\""` as the argument; booleans/numbers/`null`/arrays/objects
+  are JSON literals) and is refused with `reset`. `key`/`value` without `action`, `action` with
+  `search`/`descriptions`/`initial`, and missing `key`/`value` are rejected when building argv.
 - `nexusmodsAllowOpen` (`imc_mods_download` with `mods`, `imc_mods_update` with names or
   `all`/`*`, and `imc_pack`/`imc_pack_container`): boolean, appends `--nexusmods-allow-open` when
   true (omitted when false). Allows a visible, never-headless Chrome/Edge/Firefox window to capture
@@ -494,7 +520,7 @@ Enum/format values:
   `--no-wait`, `--json` or `-j` is already present. Informational heads (`--help`, `-h`, `-?`,
   `--version`, `-v`) never get `--json`.
 
-### 4.1 Read-only status tools
+### 4.1 Config and status tools
 
 Each snippet in §4.1–§4.6 is the **`params` value** for a `tools/call`; wrap it as
 `{"jsonrpc":"2.0","id":N,"method":"tools/call","params": <object>}`. Every line in a block is a
@@ -502,6 +528,10 @@ complete object.
 
 ```json
 { "name": "imc_config", "arguments": { "descriptions": true } }
+{ "name": "imc_config", "arguments": { "search": "*path*" } }
+{ "name": "imc_config", "arguments": { "action": "set", "key": "debug", "value": "true" } }
+{ "name": "imc_config", "arguments": { "action": "set", "key": "mod_id_owner", "value": "\"alice\"" } }
+{ "name": "imc_config", "arguments": { "action": "reset", "key": "debug" } }
 { "name": "imc_week", "arguments": {} }
 { "name": "imc_status", "arguments": {} }
 { "name": "imc_repos", "arguments": { "fresh": true } }
@@ -512,7 +542,12 @@ complete object.
 
 `{"name":"imc_config","arguments":{"initial":true}}` shows the bundled defaults; add
 `"descriptions": true` for the key → description map (the two combined return
-`{description, initial}` per key).
+`{description, initial}` per key). `imc_config` without `action` is read-only (display/search);
+with `action` it is the one read/write tool (`readOnlyHint: false`, `destructiveHint: false`) and
+edits only the user `config.json` store: `set` always writes the key explicitly (even when equal to
+the package default; secret values stay masked as `***`, JSON `{action:"set", key, value, changed}`),
+`reset` removes it (JSON `{action:"reset", key, value, alreadyDefault, changed}`), and an unknown
+key / bad value / write failure comes back as `isError`.
 
 ### 4.2 Mod discovery and download
 
