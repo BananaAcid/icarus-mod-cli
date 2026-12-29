@@ -49,7 +49,7 @@ It creates merged mods compatible to [Jimk72/Icarus-Mod-Manager](https://github.
 > Supporting all mods IMM does and from the same repos IMM does as well.
 
 <details>
-<summary>0.1.60</summary>
+<summary>0.1.60 - <b>support for .EXMOD/.EXMODZ and Laanp Script natively, mod download from Project Daedalus Mods Database</b></summary>
  
 - support for .EXMOD/.EXMODZ, and Laanp Script natively
 - merges all content like folders (like UI folders)
@@ -59,7 +59,7 @@ It creates merged mods compatible to [Jimk72/Icarus-Mod-Manager](https://github.
 
 
 <details>
-<summary>0.1.100</summary>
+<summary>0.1.100 - <b>Multiple registries, better mod search, and a lot more</b></summary>
 
 - support for other kind of registries (next to the default Project Daedalus Mods Database):
   - `Gist Registry: Icarus Mod Repo List` (https://gist.github.com/BananaAcid/5dc703c5cf73a41291bdcee400a8ca38)
@@ -87,7 +87,7 @@ It creates merged mods compatible to [Jimk72/Icarus-Mod-Manager](https://github.
 </details>
 
 <details>
-<summary>0.2.191</summary>
+<summary>0.2.191 - <b>UAsset merging + re-baking, NexusMods, Multiple deploy targets, MCP server, use your tool for Mod analysis using AI</b></summary>
  
 - 🗹 `--edit` prompt update to include steam depot access info for deeper debugging
 - 🗹 Convert paks (data json) to EXMOD, with optional depot download for correct data diffing
@@ -106,7 +106,7 @@ It creates merged mods compatible to [Jimk72/Icarus-Mod-Manager](https://github.
 </details>
 
 <details>
-<summary>0.2.199</summary>
+<summary>0.2.199 - <b>linux version, download progress, internal OpenCode install</b></summary>
  
 - 🗹 imc:// URL operands, supporting different styles (required due to chromium modifying the uris)
 - 🗹 rework terminal output for imc handler
@@ -117,9 +117,8 @@ It creates merged mods compatible to [Jimk72/Icarus-Mod-Manager](https://github.
 
 
 <details>
-<summary>0.2.231</summary>
+<summary>0.2.231 - <b>UE4SS, NexusMods auth, --json output</b></summary>
  
-<br>Highlight: **UE4SS, NexusMods auth, --json output**
 - 🗹 **UE4SS** (for UE4 + UE5) support and UE4SS mods support
 - 🗹 mod search with image output
 - 🗹 wiki download for faster local AI help
@@ -136,8 +135,9 @@ It creates merged mods compatible to [Jimk72/Icarus-Mod-Manager](https://github.
 - 🗹 optinal detailed deployment readme containing all mods readmes
 </details>
 
-▼ **0.3.242**
-<br>Highlight: **UE4SS packing with mods, UE4SS deployable locally and to remote targets, better --help**
+<details>
+<summary>0.3.242 - <b>UE4SS packing with mods, UE4SS deployable locally and to remote targets, better --help</b></summary>
+
 - 🗹 UE4SS containing mods -> packing and deploying (compatibility to Starlink at least)
      - 🗹 UE4SS folder structure in packed mods finalized
      - 🗹 UE4SS installation on demand
@@ -153,9 +153,10 @@ It creates merged mods compatible to [Jimk72/Icarus-Mod-Manager](https://github.
 - 🗹 auto complete shell scripts installation (completes commands, subcommands, fixed values, --options)
 - 🗹 deploy logic got super slow - needs to be fixed
 - 🗹 added support for rclone, a way faster substitute for cyberduck cli (and less install problems on windows)
+</details>
 
-▼ >0.3.242 *WiP*
-<br>Highlight: linux support
+▼ 0.3.247 - **better linux support, config search and set**
+<br>
 - 🗹 more bugfixes
 - 🗹 more output should be using `[<identifier>] [...]` markers - better for automation script logs
 - 🗹 Linux: tries detecting Icarus in default wine prefixes: steam/proton installation, Lutris, Bottles, Heroic Games Launcher, UMU launcher
@@ -164,12 +165,18 @@ It creates merged mods compatible to [Jimk72/Icarus-Mod-Manager](https://github.
 - 🗹 `imc config set` and `reset` to set and clear a config key directly
 - 🗹 slow nexus mods search (replace live search with cache)
 
+▼ >0.3.247 *WiP*
+<br>Highlight: **TUI**
+- ☐ more output should be using `[<identifier>] [...]` markers - better for automation script logs
+- ☐ more bugfixes
+- ☐ more output changes
+- ☐ a TUI
+
 ▼ **future options**
 - ☐ (maybe) Update + check by specific --target (for modpack urls)
 - ☐ more output should be using `[<identifier>] [...]` markers - better for automation script logs
 - ☐ more bugfixes
 - ☐ more output changes
-- ☐ a TUI
 - ☐ Maybe a WebUI + App window
 - ...
 
@@ -345,7 +352,7 @@ imc mods "teleport" --json
 (_) ___ __ _ _ __ _   _ ___       _ __ ___   ___   __| |       ___| (_)
 | |/ __/ _` | '__| | | / __|_____| '_ ` _ \ / _ \ / _` |_____ / __| | |
 | | (_| (_| | |  | |_| \__ \_____| | | | | | (_) | (_| |_____| (__| | |
-|_|\___\__,_|_|   \__,_|___/     |_| |_| |_|\___/ \__,_|      \___|_|_| v0.3.242
+|_|\___\__,_|_|   \__,_|___/     |_| |_| |_|\___/ \__,_|      \___|_|_| v0.3.247
 
 Complete CLI replicating IcarusModManager PAK repack: reads .EXMOD, Laanp Script and CrystalFerrai Patch, applies JSON changes to data/, builds a mod's /Icarus/Content/Data/, creates a .pak from a single mod or a mod pack with multiple mods
 
@@ -386,13 +393,16 @@ Usage:
                                                                                                      ... shows prompt and pause (e for AI interface); --json implies --no-wait; --prompts for prompt catalog
   imc start [mcp|mcp-stdio] [--host <ip>] [--port <n>]                                               start MCP services (bare = all defaults: mcp; mcp = Streamable HTTP on /mcp; mcp-stdio = stdio transport); --host/--port to override
   imc config [--descriptions] [--initial] [--json]                                                   print the current config: keys, values and descriptions; --descriptions key->description, --initial bundled package.json
+  imc config "<search term>" [--descriptions] [--initial] [--json]                                   print matching config keys/values (keys+values only; * and ? globs; no-match hint shows a glob example)
+  imc config set "<exact_config_key>" "<json-compatible value>" [--json]                             set a package.json config key in the user store (JSON value; kept even when equal to the default; error if the key does not exist)
+  imc config reset "<exact_config_key>" [--json]                                                     remove a key from the user store (restores the package.json default; error if the key does not exist)
   imc week [--json]                                                                                  print only the computed current content update week number (--json: {"week": "260"})
   imc repos [--fresh] [-s] [--json]                                                                  lists repos: url | repoType | registry (--json: url, type, typetitle, registries, total; -s: just the urls)
   imc data [--fresh] [--json]                                                                        list cached game data builds and their weeks
   imc status [--json]                                                                                offline "needs repack / needs deploy" verdict + cached engine/pak fingerprint (UE4/UE5, pak version, IoStore)
   imc update [latest|<version>] [--pre-release] [--json]                                             self-update: list published releases; install the latest (stable) or a selected version
   imc game updates [--fresh] [--json]                                                                detailed client/server update status (installed vs available build, week, action)
-  imc unpack <mod> [--out <dir>] [--unpacker repak|unrealpak] [-f <f> ...] [--json]                  raw unpack with repak for INSPECTING the original content (default: E:\TEMP_icarus_mods\app_temp\extracted_raw); you want "imc mods extract"
+  imc unpack <mod> [--out <dir>] [--unpacker repak|unrealpak] [-f <f> ...] [--json]                  raw unpack with repak for INSPECTING the original content (default: E:\TEMP_icaMoDev\build\.cache\extracted_raw); you want "imc mods extract"
 
   imc mods [-d] [-r] [--fresh] [-f <f> ...] [-s] [--files] [--json]                                  lists all mods
   imc mods "<search term>" [-d] [-r] [--fresh] [-f <f> ...] [-s] [--files] [-i] [--json]             fuzzy search for mod or id or regular expressions; optionally with search field prefix
@@ -411,8 +421,8 @@ Usage:
                     [--steam-user <name>] [--fresh] [--format patch|exmod|auto]                      ... optionally resolve the game base first; --format chooses patch, exmod or auto
                     [--diff auto|forward|2way] [--out <dir>] [--id <id>]                             ... optionally pick the diff policy, output folder or owner-qualified id
                     [--verify <dir>] [--edit [<id>] [--editid <setid>]] [--force] [--json]           ... optionally re-check an output, pause to edit, continue through clashes, or emit JSON
-  imc deploy [<mod> ...] [--target [<target>] ...] [--compress [<fmt>]] [--with-path] [--verbatim]   upload/copy already-built .pak mods + UE4SS component folders (no repack; bare = the last repacked pak); --compress defaults to 7z
-             [--name <base>] [--readme [<template>]] [--readme-detailed] [--secure] [--json]         ... --name: uploaded pak/archive/packed-file base (placeholders <week> <version> <name> <basename>); --readme: add readme; --verbatim: upload an already packed mod file as-is
+  imc deploy [<mod> ...] [--target [<target>] ...] [--compress [<fmt>]] [--with-path] [--verbatim]   upload/copy already-built .pak mods + UE4SS component folders (no repack; bare = the last repacked pak); --compress defaults to 7z; --readme: add readme;
+             [--name <base>] [--readme [<template>]] [--readme-detailed] [--secure] [--json]         ... --name: uploaded pak/archive/packed-file base (placeholders <week> <version> <name> <basename>); --verbatim: upload an already packed mod file as-is
   imc pack <mod> ... [--preset <jkimm|cfimm|slimm|imcmm>]                                            build a distributable container instead of a .pak (same merge; no deploy; bundle = unmerged per-mod archives + root UE4SS):
                      [--type none|minimal|exmod|mixed|patch|bundle]                                  ... --type decides the content/layout and overwrites --preset;
                      [--container exmodz|zip|patchzip|bundlezip|modpackz|patch7z|modpack7z|7z]       ... --container only the envelope and overwrites --preset (default exmodz/patchzip/modpackz; bundle -> bundlezip);
@@ -433,8 +443,8 @@ Options:
 
   -d, --description            show mod descriptions
   -r, --readme                 show mod readme
-      --descriptions           with imc config: print key -> description (JSON map / "key: description" lines)
-      --initial                with imc config: show the bundled package.json defaults instead of the effective config
+      --descriptions           with imc config (display/search): print key -> description (JSON map / "key: description" lines); not with config set/reset
+      --initial                with imc config (display/search): show the bundled package.json defaults instead of the effective config; not with config set/reset
       --deploy                 copy resulting .pak into the game mods dir (config icarus_content_mod_path)
       --target [<t>]           deploy only: target folder or URL (repeatable; put <mod> operands before --target)
                                ... URL like `ftps://<user>:<pass>@example.com/upload`; `local folder, ftp/ftps, dav/davs, ssh/scp/sftp`
@@ -546,12 +556,12 @@ Options:
   -i, --image                  with imc mods "<search term>" (text output only): print an inline Kitty or Sixel image under each matched row when the entry has an imageURL/image
                                ... Unsupported terminals are a silent no-op (same bytes/exit, zero fetches); refused with --json
       --edit [<id>]            repack/convert: pause before the merge (repack) or after the output is written (convert)
-                               ... writes E:\TEMP_icarus_mods\app_temp\edits\prompt.<id> and waits for PRESS ANY KEY (e = edit in with AI: pick from
+                               ... writes E:\TEMP_icaMoDev\build\.cache\edits\prompt.<id> and waits for PRESS ANY KEY (e = edit in with AI: pick from
                                ... `OpenCode|OpenCode mini|Baio|Claude|Codex|Agy|Aider|Goose|Pi|Freehand|Gemini|Hermes|OpenClaw|Mini SWE Agent|Kimi`; ESC/Ctrl+C cancels)
-                               ... files E:\TEMP_icarus_mods\app_temp\edits\continue.<id> / E:\TEMP_icarus_mods\app_temp\edits\cancel.<id>.
+                               ... files E:\TEMP_icaMoDev\build\.cache\edits\continue.<id> / E:\TEMP_icaMoDev\build\.cache\edits\cancel.<id>.
                                ... <id> (12 hex) reuses an existing prompt.<id> and skips straight to the wait
       --editid <setid>         repack/convert: ENFORCE the edit session id (never regenerated; the value must be 12 hex or the run errors)
-                               ... A watcher tool can pre-create E:\TEMP_icarus_mods\app_temp\edits\continue.<setid> / E:\TEMP_icarus_mods\app_temp\edits\cancel.<setid> before the run;
+                               ... A watcher tool can pre-create E:\TEMP_icaMoDev\build\.cache\edits\continue.<setid> / E:\TEMP_icaMoDev\build\.cache\edits\cancel.<setid> before the run;
                                ... EXISTING signal files are not cleared - stale ones resolve the pause
       --no-wait                help/ai only: write the session files and exit (no pause, no AI launch)
       --prompts                help/ai only: print the prompt catalog (key, purpose, placeholders, text) and its override files; no session or pause
@@ -574,8 +584,8 @@ Options:
 
 Repack mod(s) - information:
   EXMODs applied and merged in input order.
-  Default out: E:\TEMP_icarus_mods\repacked (config pak_output_dir, relative = under app_temp_dir)
-  Default out (imc pack): E:\TEMP_icarus_mods\packed (config packed_dir, relative = under app_temp_dir)
+  Default out: E:\TEMP_icaMoDev\build\.cache\repacked (config pak_output_dir, relative = under app_temp_dir)
+  Default out (imc pack): E:\TEMP_icaMoDev\build\.cache\packed (config packed_dir, relative = under app_temp_dir)
   Merge of several mods: fixed pack name "IMC_Merged_Mod_P.pak" (an --out <file>.pak is used verbatim and its base name is reflected in the merged EXMOD + .md list).
   --out/-o also works for mods download / mods extract / unpack (output root dir). NOTE: files saved to a CUSTOM download dir are not
   auto-discovered by name (name resolution only scans the config downloads dir) - extract/pack them via their archive PATH instead.
@@ -623,9 +633,9 @@ Filters (imc mods / repack / unpack):
                       ... Nexus file extension / local archive extension (no match or 2+ matches = error); no spaces in values.
 
 Config file:
-  Store in use: E:\TEMP_icaMoDev\app\config.json
+  Store in use: E:\TEMP_icaMoDev\build\config.json
   Candidate locations (first existing writable store wins):
-    1. E:\TEMP_icaMoDev\app\config.json
+    1. E:\TEMP_icaMoDev\build\config.json
     2. C:\Users\nabil\.config\icarus-mod-cli\config.json
     3. C:\Users\nabil\AppData\Local\icarus-mod-cli\config.json
   See `imc config` for details.
