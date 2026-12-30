@@ -22,6 +22,7 @@ It creates merged mods compatible to [Jimk72/Icarus-Mod-Manager](https://github.
 - Uasset merging and UAsset re-baking (to support UE version changes, like UE4 mods to UE5)
 - most methods can optionally return json - for automation / update scripts (for automated updating of game and servers)
 - MCP server included to have AI automate mod packing / this API HTTP Rest Server can also be used by scripts directly
+- Mod debugging and fixing using your installed AI harness (or lat IMC install OpenCode locally; comes with free AI)
 - **supported mod types:** (this means more mods then IMM)
   - **.EXMOD/.EXMODZ**
   - **.PAK** files
