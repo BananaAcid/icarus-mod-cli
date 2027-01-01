@@ -156,7 +156,7 @@ It creates merged mods compatible to [Jimk72/Icarus-Mod-Manager](https://github.
 - 🗹 added support for rclone, a way faster substitute for cyberduck cli (and less install problems on windows)
 </details>
 
-▼ 0.3.247 - **better linux support, config search and set**
+▼ 0.3.247 TESTING - **better linux support, config search and set**
 <br>
 - 🗹 more bugfixes
 - 🗹 more output should be using `[<identifier>] [...]` markers - better for automation script logs
@@ -167,13 +167,12 @@ It creates merged mods compatible to [Jimk72/Icarus-Mod-Manager](https://github.
 - 🗹 slow nexus mods search (replace live search with cache)
 
 ▼ >0.3.247 *WiP*
-<br>Highlight: **TUI**
-- ☐ more output should be using `[<identifier>] [...]` markers - better for automation script logs
+<br>Highlight: - ... feature stop
+- ☐ MODAPCKZ and MODPACK7z package format and imc-handler deployment reworking
 - ☐ more bugfixes
-- ☐ more output changes
-- ☐ a TUI
 
 ▼ **future options**
+- ☐ a TUI
 - ☐ (maybe) Update + check by specific --target (for modpack urls)
 - ☐ more output should be using `[<identifier>] [...]` markers - better for automation script logs
 - ☐ more bugfixes
