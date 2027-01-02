@@ -167,9 +167,15 @@ It creates merged mods compatible to [Jimk72/Icarus-Mod-Manager](https://github.
 - 🗹 slow nexus mods search (replace live search with cache)
 
 ▼ >0.3.247 *WiP*
-<br>Highlight: - ... feature stop
-- ☐ MODAPCKZ and MODPACK7z package format and imc-handler deployment reworking
-- ☐ more bugfixes
+<br>Highlight: all about imc-handler (desktop user clicking a link to install modpack) --- *feature stop, testing first* 
+- 🗹 MODAPACKZ and MODPACK7z package format and imc-handler deployment reworking
+     - imc://....MODPACK.... (filename/uri containing string modpack) as well as appending ?modpack triggers deployment, as well as #modpack (if the uri filename does not contain modpack as string).
+     - and ?modpak and #modpak (in case the filename does not end in .MODPAKZ)
+     - there is no more MODPACK7z -> MODPACKZ is always 7zip
+     - MODPAKZ and MODPAK7z will be the pak file + ue4ss/ and readme -> user can just extract it to the correct folders
+     - MODPACKZ is now correctly run through the repacking and deployment proccess (MODPA_K is pre-merged pak, MODPA_C_K is the mods mixed and ready for merging)
+- 🗹 MODAPACKZ bugfixes
+- ☐ more testing / bug hunting
 
 ▼ **future options**
 - ☐ a TUI
