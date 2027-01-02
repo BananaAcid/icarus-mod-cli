@@ -168,7 +168,7 @@ It creates merged mods compatible to [Jimk72/Icarus-Mod-Manager](https://github.
 - 🗹 slow nexus mods search (replace live search with cache)
 </details>
 
-▼ 0.4.249 TESTING - all about imc-handler (desktop user clicking a link to install a modpack directly into the game)
+▼ 0.4.249 TESTING - <b>all about imc-handler</b> <i>(desktop user clicking a link to install a modpack directly into the game)</i>
 - 🗹 MODAPACKZ and MODPACK7z package format and imc-handler deployment reworking
      - imc://....MODPACK.... (filename/uri containing string modpack) as well as appending ?modpack triggers deployment, as well as #modpack (if the uri filename does not contain modpack as string).
      - and ?modpak and #modpak (in case the filename does not end in .MODPAKZ)
