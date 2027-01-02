@@ -1,9 +1,9 @@
 ---
 type: entity
 area: transport
-updated: 2026-12-24
+updated: 2026-12-29
 sources: [app-agents-md-2026-12-02, app-changelog-2026-12-02, 2026-12-23-todos-ue4ss-rework]
-as-of: 0.2.233
+as-of: 0.3.247
 ---
 
 # HTTP transport and self-update
@@ -100,8 +100,15 @@ windows-x64 → imc-windows-x64.exe     linux-x64 → imc-linux-x64     darwin-a
 Platform names normalize `win32`/`win` → `windows`; arch normalizes `amd64` → `x64`. Lookup is exact
 first, then ASCII case-insensitive.
 
+**Outer vs inner names**: the outer release asset / ZIP keeps the dashed `releaseAssets` name
+(`imc-windows-x64.zip`, `imc-linux-x64.zip`, `imc-linux-arm64.zip`). Inside the ZIP the payload is
+the plain `binName` from `package.json` (`imc.exe` on Windows, `imc` elsewhere) next to the license
+files and version readme; `updatePayloadName()` returns that expected payload name. The desktop
+first-run variant adds `_setup` to the ZIP stem (`imc-windows-x64_setup.zip`; Windows/Linux only,
+never a self-update candidate).
+
 **The container may differ**: per platform the ladder is the BARE executable, then `<stem>.zip`, then
-`<name>.zip`. Dashed names remain the contract — only the packaging changed.
+`<name>.zip`. Dashed names remain the outer asset/ZIP contract - only the packaging changed.
 
 ### Install pipeline
 
@@ -112,8 +119,10 @@ binary, move to `<exe>.new`, verify + swap. Any failure removes temps and leaves
 Both the ZIP and the bare download stream through `liveDownloadProgress('imc ' + release.version)`
 and clear the block before continuing.
 
-- **ZIP payload discovery**: the wanted basename first, else the SINGLE file carrying the platform's
-  executable magic. Zero or 2+ magic candidates is a hard error — the updater never guesses.
+- **ZIP payload discovery**: the plain payload basename first (`updatePayloadName()`: `imc.exe` on
+  Windows, `imc` elsewhere), else the SINGLE file carrying the platform's executable magic (older
+  zips whose payload used the dashed asset name still install). Zero or 2+ magic candidates is a
+  hard error - the updater never guesses.
 - **Magic check**: PE `MZ` on windows, `\x7fELF` on linux, Mach-O magics on darwin. This is what keeps
   a GitHub HTML error page from landing as `imc.exe`.
 - **Self-replace**: Windows locks a running exe but allows rename, so `<exe>` → `<exe>.old`,
@@ -125,6 +134,11 @@ and clear the block before continuing.
   (replacing bun itself would be wrong). `IMC_UPDATE_EXE` is the explicit override every probe uses.
 - **Exit codes**: status 0 whenever the listing was fetched; install 0 on installed/already-current/
   newer-installed, every failure 1.
+- **Setup variant assets**: `*_setup.zip` (e.g. `imc-windows-x64_setup.zip`,
+  `imc-linux-x64_setup.zip`; built by `builder/build_bun.mjs --release` on Windows/Linux) is the
+  desktop first-run release variant (see [DO_SETUP start-up](imc-do-setup.md));
+  `isSetupVariantAsset()` excludes it from `findReleaseDownload` / `pickReleaseDownload` /
+  `downloadInfoFor`, so `imc update` never picks or offers it as a self-update asset.
 - **`--json`** emits ONE document with human lines suppressed. Status rows carry `version, title,
   releaseNotes, prerelease, publishedAt, tag, url, asset, downloadUrl, downloadType, downloadSHA,
   current`.

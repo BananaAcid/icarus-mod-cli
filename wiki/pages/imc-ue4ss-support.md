@@ -46,8 +46,9 @@ built-in verified **4.0.0** release (`UE4SS_RELEASES`, `UE4SS_v4.0.0.zip`, 8,758
 `latest`. Built-in releases are size + SHA-256 verified; dynamic releases are layout-validated
 (`dwmapi.dll` + `ue4ss/UE4SS.dll`) and their observed SHA-256 is recorded in marker/record.
 Unknown versions exit `1` and list the available versions. Downloads reuse the verified
-`<app_temp>/downloads/<asset>` cache. The installer logs the source line (`Setup ue4ss: downloading
-UE4SS <ver> from <url>`) and shows the shared TTY live download progress block (`Downloading UE4SS
+`<app_temp>/downloads/<asset>` cache. The installer logs the source line (`[Setup] [ue4ss]
+downloading UE4SS <ver> from <url>` in human mode; `Setup ue4ss: ...` on `--json` stderr) and shows
+the shared TTY live download progress block (`Downloading UE4SS
 <ver> (<total> MB)` + bar/bytes/speed/elapsed; silent under `--json`, pipes or `--no-progress`).
 
 **Pin store:** `ue4ss_core_version` (config, default `null` = unpinned = `latest`). A pinned version

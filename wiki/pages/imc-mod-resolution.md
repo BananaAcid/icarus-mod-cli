@@ -1,9 +1,9 @@
 ---
 type: entity
 area: resolution
-updated: 2026-12-24
-sources: [app-agents-md-2026-12-02, app-changelog-2026-12-02, 2026-12-04-todo-download-nxm-nexus, 2026-12-18-todos-ue4ss, 2026-12-19-todos-repacking-with-nxm]
-as-of: 0.2.230
+updated: 2027-01-02
+sources: [app-agents-md-2026-12-02, app-changelog-2026-12-02, 2026-12-04-todo-download-nxm-nexus, 2026-12-18-todos-ue4ss, 2026-12-19-todos-repacking-with-nxm, 2027-01-01-user-handler-modpak-rework]
+as-of: 0.3.248
 ---
 
 # Local mod resolution, naming, and the mods surfaces
@@ -23,8 +23,8 @@ autoExtract:false, onMiss:'suggest'`:
 
 1. direct file path (any file, deliberate reference; a typed directory falls through);
 2. **literal forms** in `downloads/`: `<name>`, `.pak`, `_P.pak`, and every recognized archive suffix
-   (`.exmodz`, `.bundle.zip`, `.zip`, `.MODPACKZ`, `.patch.zip`, `.patch.7z`, `.MODPACK7z`, `.7z`,
-   `.exmod`; probe order in `ARCHIVE_PROBE_EXTS`);
+   (`.exmodz`, `.bundle.zip`, `.zip`, `.MODPACKZ`, `.MODPAK7z`, `.MODPAKZ`, `.patch.zip`,
+   `.patch.7z`, `.7z`, `.exmod`; probe order in `ARCHIVE_PROBE_EXTS`);
 3. **download-convention sidecars** via the SHARED `resolveByModinfoIn()` (the pack flow's tier 4 uses
    the same function — no drift): exact `<name>.modinfo.json`, or `mods[0].name == input` (ci);
 4. **MISS** = stderr `No downloaded file found for: <name>` + `Did you mean: ...` — archive names
@@ -74,13 +74,15 @@ retired plan (verbatim): 2026-12-19-todos-repacking-with-nxm.
 
 A modinfo entry's `files` object can list ALTERNATIVE containers of the same mod. Picked by key ladder:
 
-**`exmodz > bundlezip > zip > modpackz > patchzip > patch7z > modpack7z > 7z > exmod > pak > nexus >
+**`exmodz > bundlezip > zip > modpackz > patchzip > patch7z > 7z > exmod > pak > nexus >
 any other key whose URL basename is a recognized archive container (all `ARCHIVE_KINDS` suffixes, ci) >
 legacy flat `file` string`**
 
 The order changed on 2026-12-16 with the `imc pack --container` kinds: `zip` moved ahead of
-`modpackz`/`patchzip`, the new 7z containers sit after `patchzip`, and `.pak` moved behind `.exmod`.
+`modpackz`/`patchzip`, the 7z containers sit after `patchzip`, and `.pak` moved behind `.exmod`.
 `bundlezip` joined right after `exmodz` in 0.2.206 (the `--type bundle` / `.bundle.zip` container).
+`modpack7z` was removed in 0.3.248 (`.MODPACKZ` is the 7z modpack container; `.MODPAK7z`/`.MODPAKZ`
+are input-only handler archives, not ladder keys).
 A bare `.EXMOD` IS a mod file (the mergeoptions bundle ships one per option), but an archive beside
 it is always the richer choice. Empty values (`pak: ""`) are skipped.
 `nexus` (v0.1.119) is an `nmr` marker (`nexus://…`), resolved to a real URL by the parser's
@@ -150,8 +152,13 @@ Binding decisions for the batch form:
 - **No second resolution pass** — the `RepoHit` from the compare pass is reused by the download task.
 - Output: the comparison list is NOT printed on the batch form - the compare pass runs silently
   (`compareInstalledMods(..., { silent: true })`); text output is the buffered download lines in
-  target order, then (when there was at least one compare candidate) a blank line and exactly one
-  summary line `Update all: N checked, C update(s), D downloaded, F failed[, W warning(s)]`.
+  target order, each candidate's lines prefixed `[Update] [Mod  i/N]` (`N` = download candidates,
+  via `modCounter`), then (when there was at least one compare candidate) a blank line and exactly
+  one summary line `[Update] N checked, C update(s), D downloaded, F failed[, W warning(s)]`
+  (human mode; `--json` stays raw). Named `mods update <name> ...` likewise prefixes every line
+  of each operand (installed version, download block, repo version; `N` = operand count) with
+  `[Update] [Mod  i/N]` through `name_batch.ts` `itemScope`; per-item errors become
+  `[Update] [Mod  i/N] [ERROR] rest`.
   Warnings are only counted in the summary, never listed.
 - `--json` keeps the streamed compare document (`mods` rows, `checkedAt`, `ok`/`error`); the
   update-all counts flatten into `summary` (no `updateAll` key).

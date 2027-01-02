@@ -1,9 +1,9 @@
 ---
 type: entity
 area: ue4ss
-updated: 2026-12-24
-sources: [2026-12-18-todos-ue4ss, 2026-12-18-todos-ue4ss-fixes, app-changelog-2026-12-02, 2026-12-19-json-layout-spec, 2026-12-19-json-layout-spec-extension, 2026-12-23-todos-ue4ss-rework]
-as-of: 0.2.233
+updated: 2027-01-02
+sources: [2026-12-18-todos-ue4ss, 2026-12-18-todos-ue4ss-fixes, app-changelog-2026-12-02, 2026-12-19-json-layout-spec, 2026-12-19-json-layout-spec-extension, 2026-12-23-todos-ue4ss-rework, 2027-01-01-user-handler-modpak-rework]
+as-of: 0.3.248
 ---
 
 # UE4SS assets - pack, bundle, extract, repack and deploy
@@ -97,6 +97,44 @@ and the merged-build in-pak `readme.txt`; `parseMergeList` skips notice lines. `
 containers are **exempt** (even with `--with-ue4ss`); EXMODZ containers carry no content-root
 `readme.txt`; mixed `.MODPACKZ`/`.zip` do. In-pak readme IMM byte parity is intentionally broken.
 
+**Notice version resolution** (`resolveReadmeUe4ssVersion(rt, explicit, cfg)` in
+`app/platform/ue4ss.ts`): an explicit version (`--with-ue4ss <ver>` or the container/manifest
+`core.version`) wins; else the configured pin `ue4ss_core_version`; else the locally installed
+**managed** core version detected on the configured game/Win64 folder (`detectUe4ssInstall`); else
+the literal `latest` only when none is known. `latest` is never resolved over the network.
+
+### `<modpack ... />` readme tag
+
+Generated readmes for **2+ mod builds** end with one raw tag line after three newlines (document
+newline style: `\r\n` when the text has CRLF, else `\n`; trailing newlines collapse first; no
+trailing newline, no HTML comment wrapper):
+
+```text
+<modpack version="1.0" createdAt="2026-12-27T10:00:00.000Z" id="owner/IMC_Merged_Mod" week="264" gameBuild="27490282" engine="4.27.2" packMode="minimal" />
+```
+
+- Fixed attribute order `version`, `createdAt`, `id`, `week`, `gameBuild`, `engine`, `packMode`;
+  null/empty attributes are skipped; values XML-escaped (`& < > "`).
+- Values: `version` = merged spec version (`packIdentity.version`, else `1.0`); `createdAt` = manifest
+  stamp; `id` = `resolvedModId` (owner-qualified, e.g. `owner/IMC_Merged_Mod`); `week` =
+  `game.week`; `gameBuild` = `game.buildId`; `engine` = `game.engine.version || generation`;
+  `packMode` = effective mode.
+- **Where emitted:** repack merge-order `<pak base>.md` (plain repack, every mode including `none` -
+  the tag values come from an in-memory manifest, no recipe file is written for `none`); and
+  `deploy --readme-detailed` for 2+ mods: the merge-order sidecar's tag wins (it carries `id`, and
+  it is not listed as an item), else the artifact's 2+-constituent `.modpack.json` recipe is used
+  with `id` omitted (the recipe schema does not store it). `id` therefore appears on plain-repack
+  sidecars / generated paks, not on container-manifest-only tags. Single-mod readmes and the
+  in-pak `readme.txt` stay untagged.
+- **Config `add_modpack_tag`** (`package.json` `config`, default `true`; reader
+  `addModpackTagEnabled()` in `app/core/config_keys.ts`): `false` omits the tag from both the
+  repack merge-order `<pak base>.md` and `deploy --readme-detailed` (sidecar tag and recipe
+  fallback alike). The ⚠️ UE4SS notice line/version, the `.modpack.json` recipe and
+  `pack.version` stay unchanged.
+- `parseMergeList` skips the tag line and exposes the parsed values as `MergeListParse.modpack`
+  (strings); helpers live in `app/mods/modpack_tag.ts`. `pack.version` in `.modpack.json` is the
+  real merged spec version (see [pack flow](imc-pack-flow.md#merged-recipe-modpackjson-p1-2026-12-06)).
+
 ## Deploying components
 
 `imc deploy` / `imc <mod> --deploy` accept an artifact with paks **and/or** components; a pure-UE4SS mod (zero paks, components present) is valid and no `.pak` is synthesized. Zero of both stays the existing "no artifact" error. A **root-component** input folder (direct `Scripts/*.lua`/`dlls/*.dll`) and a root-component archive both resolve as one component: the folder basename, or the archive stem stripped of IMM `_P`/version/week suffixes (`DllPkgMod_P.zip` → `DllPkgMod`).
@@ -105,7 +143,7 @@ containers are **exempt** (even with `--with-ue4ss`); EXMODZ containers carry no
 - Copy keeps `enabled.txt`, `config.lua`, `config.default.lua`, assets and READMEs; on update a player `config.lua` is **kept** and the source `config.default.lua` is refreshed. Lists are loader-free (D13).
 - **Mirror prune (WP-6 / D-FIX-2, local targets only):** after copying, `copyUe4ssComponent()` removes every destination file the source no longer ships and prunes empty subfolders; a top-level `config.lua` is always protected (even when the source ships none), a stale `config.default.lua` is removed. Removals are logged (one `removed <N> stale file(s): ...` line per component) and returned as `CopyComponentResult.removed` (forward-slash relative paths sorted; JSON `ue4ss[].removed` only when non-empty). `Mods/` root, `mods.txt`, other mods and the core are untouched; remote uploads have no prune.
 - Never edits `mods.txt` (D-J): a component without `enabled.txt` prints `UE4SS <Name> has no enabled.txt - add "<Name> : 1" to <mods.txt>` as info. A component with `dlls/*.dll` warns `restart the game`.
-- **Skipped inner archives (WP-5 / D-FIX-8):** when deploying a container/`.bundle.zip`, inner archives that yield no `.pak` and no component (e.g. spec/data-only `.EXMODZ`/`.patch.zip`) are recorded; deploy still deploys root paks/components, never repacks, warns `Deploy: WARNING: <mod>: skipped inner archive(s) with no deployable .pak or UE4SS component (deploy never repacks): ...` and reports non-empty-only `mods[].skippedArchives` (deduplicated basenames, deterministic order). The top-level archive itself is never recorded; `ok`/exit semantics are unchanged.
+- **Skipped inner archives (WP-5 / D-FIX-8):** when deploying a container/`.bundle.zip`, inner archives that yield no `.pak` and no component (e.g. spec/data-only `.EXMODZ`/`.patch.zip`) are recorded; deploy still deploys root paks/components, never repacks, warns `[Deploy] WARNING: <mod>: skipped inner archive(s) with no deployable .pak or UE4SS component (deploy never repacks): ...` (human mode; `--json` stderr keeps the raw `Deploy: WARNING:` prefix) and reports non-empty-only `mods[].skippedArchives` (deduplicated basenames, deterministic order). The top-level archive itself is never recorded; `ok`/exit semantics are unchanged.
 - JSON `summary` adds `mods[].ue4ss:[{name,kind}]`, `mods[].skippedArchives` (non-empty only), `ue4ss:[{name,kind,target,ok,error?,removed?}]` (`removed` non-empty only; a compressed upload records the archive target), `withUe4ss`, optional `coreInclude {version, asset, source, verified, sha256, targets[{target, placement, ok, error?, skipped?, version?}]}` when `--with-ue4ss` was given, `coreAuto[]` when a local game core action ran (`{target, action, version, previousVersion, ok, error?}`) and `core {state, action, version, previousVersion, command, targets[]}` (state `installed`/`failed`, command `imc setup ue4ss latest --force` on failure) only when a local game core auto-install ran. Human output adds `UE4SS <Name> -> <target> (<kind>)` per component.
 
 ### Deploy core auto-install
@@ -116,13 +154,15 @@ Runs when the deploy carries components, a container records a core version, or 
 - **Local game / gameserver targets:** `UE4SS-settings.ini` `ModsFolderPath` (first non-empty, resolved against `<Win64>`; fallback `<Win64>/ue4ss/Mods`) selects the component destination (D-G2). If the installed core is missing, mismatched (upgrade/downgrade), or incomplete, `installUe4ssCore({trigger:'deploy-auto', force:false, version})` installs/updates it from the verified `<app_temp>/downloads/<asset>` cache or downloads it (D-G). An unmanaged install is refused (`imc setup ue4ss latest --force` hint), the component copy is skipped, and the failure is counted as an attempted target (partial exit 2). A matching managed core logs `UE4SS enabled (<ver>)` with no install.
 - **Local non-game folder target:** `--with-ue4ss` copies extracted core files to the folder root (`dwmapi.dll` + `ue4ss/**`), or under `Icarus/Binaries/Win64/` with `--with-path` (Q8); no game-folder install.
 - **Compressed archive:** `--with-ue4ss` embeds the core in the archive - root (`dwmapi.dll` + `ue4ss/**`) without `--with-path`, game-root paths with it (D-E).
+- **Handler archives:** deploy presets `pak7z`/`pakz` (`.MODPAK7z`/`.MODPAKZ`, 0.3.248) always carry components at `ue4ss/Mods/<Name>/` and ignore `--with-path` (a notice is printed when it was passed); see [deploy presets](imc-deploy.md#deploy-presets-03248).
 - **Remote targets:** without `--with-path` the core is not uploaded; one reminder line (`remote UE4SS core is not installed by deploy - run "imc setup ue4ss" on the server host; Lua/C++ add-ons ... need UE4SS on the server and on players`) and a skipped `coreInclude.targets[]` entry. With `--with-path` the verified core files are uploaded from the same cache to `<target>/Icarus/Binaries/Win64/<rel>` (auto-resolved when only components/containers need it).
 - `deploy`/`repack --deploy` never write `mods.txt`. Container metadata `core` also feeds the readme notice version. Plain repack `--deploy` has no `--with-ue4ss`/container-version input: it resolves the required core from the config pin (`latest` when unpinned) and, on failure, logs `UE4SS core auto-install failed: <msg> - side components were not deployed` and skips the side components (pack exit code unchanged; `repack__tail.ts`).
 
 ## Code map and tests
 
 - `app/platform/ue4ss_mod_folders.ts` (detector, import manifest, `canonicalComponentRel()` → `ue4ss/Mods/<Name>`, `isLoaderFileName`/`isLoaderFolderName`/`dropExtractedLoaderFiles`), `app/platform/ue4ss_core_include.ts` (`Ue4ssCorePlacement`, `resolveUe4ssCoreInclude()`, `packCorePlacement()`, `corePlacementEntries()`, `coreIncludeLogLine()`), `app/mods/readme_notice.ts` (`ue4ssReadmeNotice()`, `isUe4ssReadmeNotice()`, `insertUe4ssReadmeNotice()`), `app/asset/pack_bundle.ts` (`.bundle.json` schema v1 writer/reader incl. `core`, `bundleOrderPrefix()`), `app/platform/ue4ss_deploy.ts` (`componentHasCppDll()`, `copyUe4ssComponent()` + mirror prune, `ue4ssCoreCheck()`), `app/platform/ue4ss_ini.ts` (`iniModsFolderPath()`), `app/asset/pack_container.ts` (`ue4ss/Mods` plan/recipe/JSON, `core` entries), `app/commands/repack.ts` + `repack__*.ts` (bundle branch, side carry, attribution, `--deploy` auto-install in `repack__tail.ts`), `app/main.ts` (`sourcePakPath`, bundle attribution via shared resolver), `app/commands/deploy.ts` (`deployLayout()`, `ensureGameCore`, core auto-install, `--with-ue4ss` placement, layout matrix, skipped inner archives, `removed`/`coreAuto`/`coreInclude` JSON), `app/commands/mods_extract.ts`, `app/platform/archives.ts` (`resolveModBundleChildFolders`, loader drop, re-extract replacement, `normalizeExtractedUe4ss`).
-- `tests/test_ue4ss_units.mjs` (112 units: detector, root-as-component, loader predicates/drop, mirror prune, manifest, deploy copy/core table, archive kinds, ini `ModsFolderPath`, readme notice), `tests/probe_ue4ss_pack_e2e.mjs` (267 e2e checks incl. S9 `--with-ue4ss` matrix + S10 readme notices), `tests/probe_deploy.mjs` (71), `tests/test_deploy_command.mjs`, `tests/test_pack_container.mjs`, `tests/test_ue4ss_core.mjs`, `tests/probe_setup_ue4ss.mjs`.
+- `app/mods/modpack_tag.ts` (`modpackTagLine()`, `appendModpackTag()`, `parseModpackTagLine()`, `parseModpackTag()`, `modpackTagInfoFromManifest()`); `app/core/config_keys.ts` (`DEFAULT_ADD_MODPACK_TAG`, `addModpackTagEnabled()`).
+- `tests/test_ue4ss_units.mjs` (138 units: detector, root-as-component, loader predicates/drop, mirror prune, manifest, deploy copy/core table, archive kinds, ini `ModsFolderPath`, readme notice, notice version resolution + modpack tag/merge-list + `add_modpack_tag` toggle), `tests/probe_ue4ss_pack_e2e.mjs` (274 e2e checks incl. S9 `--with-ue4ss` matrix + S10 readme notices/versions/tag + `add_modpack_tag=false` repack), `tests/probe_deploy.mjs` (105, incl. D17n-o-p-q-r detailed-readme tag + config toggle + notice versions, D20 deploy presets + compression override), `tests/test_deploy_command.mjs`, `tests/test_pack_container.mjs`, `tests/test_ue4ss_core.mjs`, `tests/probe_setup_ue4ss.mjs`.
 
 ## Design record - retired plan (2026-12-18)
 

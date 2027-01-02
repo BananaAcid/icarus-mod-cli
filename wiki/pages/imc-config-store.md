@@ -1,9 +1,9 @@
 ---
 type: entity
 area: config
-updated: 2026-12-24
+updated: 2026-12-27
 sources: [app-agents-md-2026-12-02, app-changelog-2026-12-02, 2026-12-23-todos-ue4ss-rework]
-as-of: 0.2.237
+as-of: 0.3.245
 ---
 
 # Config store and caches
@@ -69,7 +69,8 @@ Every default in app code derives from `package.json` `config` - never a hardcod
   `app_temp_dir` resolved against the app dir, null/empty -> `<appdir>\.temp`; `infoCacheTimeoutMin`
   = `info_cache_timeout`, fallback 1440; `debug`), `core/config_keys.ts` (`DEFAULT_PAK_TOOL`,
   `NEXUSMODS_BROWSER_CHOICES`, `DEFAULT_NEXUSMODS_BROWSER`, `DEFAULT_ASSET_BACKEND`,
-  `DEFAULT_ARCHIVE_BACKEND` / `ARCHIVE_BACKEND_NAMES`, `DEFAULT_FORCE_RECOVERABLE`),
+  `DEFAULT_ARCHIVE_BACKEND` / `ARCHIVE_BACKEND_NAMES`, `DEFAULT_FORCE_RECOVERABLE`,
+  `DEFAULT_ADD_MODPACK_TAG` for config `add_modpack_tag`),
   `platform/mcp_server.ts` (`MCP_HTTP_DEFAULT_HOST`,
   `MCP_HTTP_DEFAULT_PORT`), `platform/ue4ss.ts` (`UE4SS_FALLBACK_VERSION`, `UE4SS_RELEASES` built-in
   4.0.0 fallback), `platform/ue4ss_deploy.ts`, `engine/steamcmd.ts` (`steamcmd_cache_timeout`), `repos/nexus_update.ts`,
@@ -212,6 +213,58 @@ sparse store:
 `setup unrealpak`'s found-exe preference goes through
 `setConfigStoreKey('unrealpak_path', found)`.
 
+**Install discovery sources (0.3.244–0.3.245, `engine/game_discovery.ts`)**: `discoverConfig()` first runs
+the historical Windows path (registry `HKLM\SOFTWARE\Wow6432Node\Valve\Steam` `InstallPath` +
+`libraryfolders.vdf` `"path"` entries from `discoverSteamLibraries()`, then `findIcarusInLibraries()`;
+`engine/steamcmd.ts` `findSteamLibraries()` now delegates to the same `discoverSteamLibraries()`).
+Only when that finds nothing, `findLinuxIcarusInstall()` adds the Linux/Wine/Proton sources
+(client before server, deduped by content path, first match wins; early error text unchanged):
+
+- **Steam** (native `~/.local/share/Steam`, legacy `~/.steam/steam`, Flatpak
+  `~/.var/app/com.valvesoftware.Steam/.local/share/Steam`, Snap
+  `~/snap/steam/common/.local/share/Steam`) + every `"path"` in their `libraryfolders.vdf`:
+  `appmanifest_1149460.acf` (client) / `appmanifest_2089300.acf` (server) `installdir` resolves
+  `<lib>/steamapps/common/<installdir>/Icarus/Content`; manifest-less `common/Icarus` /
+  `common/Icarus Dedicated Server` folders are a fallback.
+- **Lutris** (native `~/.local/share/lutris/pga.db` + `~/.config/lutris/games/`, Flatpak
+  `~/.var/app/net.lutris.Lutris/data/lutris/pga.db` + `config/lutris/games/`): SQL
+  `SELECT directory, configpath FROM games WHERE slug LIKE '%icarus%' OR name LIKE '%icarus%'`;
+  `directory` walked up to `Icarus/Content` first, else `game.exe` (with `game.prefix` /
+  `game.working_dir`, drive paths under `<prefix>/drive_c`) walked up; YAML-only sweep when no rows.
+- **SteamCMD / standalone server dirs** (`~/Steam`, `~/.local/share/SteamCMD`, `/opt/icarus*`,
+  `/srv/icarus*`, `/opt/steamcmd`, `/srv/steamcmd`) scanned (bounded) for
+  `IcarusServer-Win64-Shipping.exe` / `Icarus-Win64-Shipping.exe` / `appmanifest_<appid>.acf`.
+- **Bottles** (native `~/.local/share/bottles/bottles/*/bottle.yml`, Flatpak
+  `~/.var/app/com.usebottles.bottles/data/bottles/bottles/*/bottle.yml`):
+  `External_Programs` `path:` entries (drive-letter paths under `<bottle>/drive_<letter>`, top-level
+  `Path:` else the bottle folder, Wine casing resolved case-insensitively).
+- **Heroic Games Launcher** (native `~/.config/heroic`, Flatpak
+  `~/.var/app/com.heroicgameslauncher.hgl/config/heroic`; source `heroic`): installed libraries
+  `legendaryConfig/legendary/installed.json` (Epic/Legendary, object keyed by app name),
+  `gog_store/installed.json` (`{ "installed": [...] }`), `nile_config/nile/installed.json`
+  (Amazon/Nile array of `{ id, path }`) and `sideload_apps/library.json` (`{ "games": [...] }` with
+  `install.executable` / `install.install_path` / `folder_name`), plus standalone
+  `~/.config/legendary/installed.json` (and the Flatpak `config/legendary/` path). Per-game
+  `GamesConfig/<appName>.json` supplies `winePrefix` / `targetExe`; `config.json`
+  `defaultSettings.defaultInstallPath` (default `~/Games/Heroic`) and `defaultWinePrefixDir`
+  (default `~/Games/Heroic/Prefixes`) base relative install/folder paths. Windows drive paths
+  resolve under `<prefix>/drive_c` (or `<prefix>/dosdevices/<letter>:`) case-insensitively. A
+  GamesConfig whose `targetExe`/`winePrefix` names Icarus is resolved even without a library entry,
+  and a name-filtered sweep of the default install/prefix folders (`*icarus*`) catches library
+  managers without a readable `installed.json` and leftover folders.
+- **UMU launcher** (`umu_run.py check_env()` defaults; source `umu`): `~/Games/umu/<GAMEID>` when
+  only `GAMEID` is set (`umu-default` if unset), and `~/Games/<store>` when `STORE` is set
+  (`amazon`, `battlenet`, `ea`, `egs`, `gog`, `humble`, `itchio`, `steam`, `ubisoft`,
+  `zoomplatform`, `none`). Both read `drive_c` (UMU's `pfx` symlink points at the prefix root) and
+  skip the Windows system/user folders. A custom `WINEPREFIX` is only found through Heroic's
+  `GamesConfig` (source `heroic`), not by a general home sweep.
+
+Content-root contract for every source: `icarus_content_path` = `<installRoot>/Icarus/Content`
+(client and dedicated server); the shipping exe sits at `<installRoot>/Icarus/Binaries/Win64/...`.
+Sources are `steam`, `lutris`, `steamcmd`, `server-dir`, `bottles`, `heroic` and `umu`.
+`DiscoveryOptions` (`home`, `platform`, `steamLibraries`, `serverRoots`) is the test seam; the
+module only reads fs/SQLite/JSON and never imports `main.ts`.
+
 **Probe gotcha**: Windows `fs.copyFileSync` keeps the SOURCE mtime, so a sandbox app copy made right
 after editing `app/package.json` inherits a <5 min pkg and discovery is skipped. Any probe claiming
 "regeneration ran" must backdate the sandbox `package.json` explicitly.
@@ -260,6 +313,37 @@ including the two runtime keys; `--initial` shows the bundled `package.json` con
 store merge and no runtime keys; combined they emit `key -> { description, initial }`. The runtime
 keys are computed per run and never written to the store, so their descriptions live in code, not
 in `config_descriptions` (which stays a key-for-key mirror of `config`).
+
+On an interactive TTY the text views are colorized through the shared `isColorEnabled()` gate (the
+same gate as `--help`; `NO_COLOR` wins, `FORCE_COLOR` overrides, `TERM=dumb`/pipes stay plain);
+plain text is byte-identical with ANSI stripped and `--json` is always plain.
+
+**Search (0.3.243)**: `imc config "<term>"` filters **keys and displayed/masked values only**
+(descriptions never match): without `*`/`?` it is a case-insensitive substring; with `*`/`?` it is
+an anchored, case-insensitive whole-string glob (`*` any run, `?` one character). `--initial`
+searches bundled keys only; resolved keys (`gameMods`, `permissiblePath`) match only in the
+effective view. No match still exits `0`: `--json` prints `{}` and puts the hint on stderr, text
+prints `No config keys or values match "<term>".` plus a hint with a glob example
+(`imc config "*path*"`). Only masked values are searchable, so real secrets never match or leak.
+
+**Edits (0.3.243)**: `imc config set <exact_config_key> <json-compatible value>` sets/replaces a
+key in the user store (`config.json`) only when the key exists in the bundled `package.json`
+`config` (PJC); `imc config reset <exact_config_key>` removes the key so the PJC default applies
+again. Unknown keys fail with `Config key "<key>" does not exist in package.json config`
+(exit 1); `--descriptions`/`--initial` are refused with both. `set` parses the value with
+`JSON.parse` (strings need double quotes) and rejects invalid JSON. `set` ALWAYS writes the key
+explicitly - the deliberate exception to the app's sparse-write discipline: a value equal to the
+PJC default is kept in `config.json` (the user may want the default pinned/visible) and the
+`imc config` display marks any explicitly stored key with `[store]`, even when it equals the
+default. Only `reset` removes it; reset of a key not in the store is a no-op with
+`alreadyDefault: true` and exit 0. Both preserve unknown store-only keys and key order, drop
+retired keys, clear legacy `force_unrealpak` when resetting `pak_tool`, update the in-memory
+snapshot and write atomically via `setConfigStoreKeyStrict` / `resetConfigStoreKeyStrict` (throwing
+on write failure). Text prints `config set: <key> = <value>   [store]` and
+`config reset: <key> = <default>   [default - removed from store]`; `--json` returns
+`{action: "set", key, value, changed}` or
+`{action: "reset", key, value, alreadyDefault, changed}` (secret values masked). Neither command
+ever persists a `-c/--config` overlay.
 
 **Secret masking (0.2.209)**: values whose key name matches
 `/(?:api[_-]?key|token|secret|passw(?:or)?d)/i` - including unknown store-only keys such as

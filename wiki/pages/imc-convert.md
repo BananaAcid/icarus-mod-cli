@@ -124,8 +124,11 @@ Highest priority first; `--fresh` runs the installed-cache preparation before th
 Base identity is printed once, on stderr; for an asset run the same line names both halves:
 
 ```text
-convert base: <dir> (buildid <n>, <week label>) [matched to mod week <w> | MOD WEEK UNKNOWN | MISMATCH: mod w<w>, base w<b>] + assets from <source>
+[Convert] [ERROR] base: <dir> (buildid <n>, <week label>) [matched to mod week <w> | MOD WEEK UNKNOWN | MISMATCH: mod w<w>, base w<b>] + assets from <source>
 ```
+
+Human mode marks the stderr note as `[Convert] [ERROR] base: ...` (or `[Convert] [Verify] [ERROR]
+base: ...` with `--verify`); `--json` stderr keeps the raw `convert base: ...` prefix.
 
 ## Base preparation, depot store and `setup data`
 
@@ -208,8 +211,8 @@ Every target lands in exactly one bucket; silence is a bug:
 | `refused` | nothing written for that target |
 
 ```text
-convert: N target(s) - X converted, Y unchanged, Z incomplete (--force), W skipped (--force), R refused
-convert output: <out dir>
+[Convert] N target(s) - X converted, Y unchanged, Z incomplete (--force), W skipped (--force), R refused
+[Convert] output: <out dir>
 ```
 
 | code | meaning |
@@ -253,8 +256,8 @@ convert output: <out dir>
   source - plus the payload. One `2way` removal, one `Defaults` change or one unprovable table
   switches the table half to the `patch` folder; `*.patch` and delta EXMOD rows never mix in one
   folder. stderr tags each target line `[exmod]`/`[patch]` with the resolved decision and prints
-  one summary line: `convert: auto: EXMOD-compatible - N table(s), no .patch and no mod.info` or
-  `convert: auto: CrystalFerrai patch folder (<reason>) - .patch + info-only EXMOD + mod.info`,
+  one summary line: `[Convert] auto: EXMOD-compatible - N table(s), no .patch and no mod.info` or
+  `[Convert] auto: CrystalFerrai patch folder (<reason>) - .patch + info-only EXMOD + mod.info`,
   each with `+ N payload file(s)` when files were carried. The report/JSON keeps `format: "auto"`
   and carries the same resolution as `channel` on every table target.
 - `mod.info` is written for `patch` (explicit or the `auto` fallback), never for `exmod` or a pure
@@ -265,8 +268,9 @@ convert output: <out dir>
   collide.
 - Reports are written atomically after the self-check; a refused run still writes the report and
   never creates the out dir before the containment check passes.
-- **Notes go to stderr** (base identity, `--fresh` preparation, mismatch) while stdout carries only
-  target lines + summary + `convert output:`; `--json` makes stdout one document.
+- **Notes go to stderr** (base identity, `--fresh` preparation, mismatch; `[Convert] [ERROR] ...`
+  in human mode) while stdout carries only target lines + summary + `[Convert] output:`; `--json`
+  makes stdout one document and keeps the raw stderr prefixes.
 
 ## Verify and modinfo (slice 3)
 

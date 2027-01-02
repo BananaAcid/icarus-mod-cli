@@ -1,14 +1,14 @@
 ---
 type: entity
 area: deploy
-updated: 2026-12-25
-sources: [app-agents-md-2026-12-02, app-changelog-2026-12-02, 2026-12-18-todos-ue4ss, 2026-12-18-todos-ue4ss-fixes, 2026-12-19-json-layout-spec, 2026-12-19-json-layout-spec-extension, 2026-12-23-todos-ue4ss-rework]
-as-of: 0.3.242
+updated: 2027-01-02
+sources: [app-agents-md-2026-12-02, app-changelog-2026-12-02, 2026-12-18-todos-ue4ss, 2026-12-18-todos-ue4ss-fixes, 2026-12-19-json-layout-spec, 2026-12-19-json-layout-spec-extension, 2026-12-23-todos-ue4ss-rework, 2027-01-01-user-handler-modpak-rework]
+as-of: 0.4.249
 ---
 
 # imc deploy (upload/copy without repacking)
 
-`imc deploy [<mod> ...] [--target [<target>] ...] [--compress [7z|zip]] [--with-path] [--verbatim] [--with-ue4ss [<version>]] [--name <base>] [--readme [<template>]] [--readme-detailed] [--json]`
+`imc deploy [<mod> ...] [--target [<target>] ...] [--preset <pak|7z|zip|pak7z|pakz|exmodz>] [--compress [7z|zip]] [--with-path] [--verbatim] [--with-ue4ss [<version>]] [--name <base>] [--readme [<template>]] [--readme-detailed] [--json]`
 moves **already-built** artifacts (`.pak` files and/or UE4SS component folders) to a folder or
 remote host. It never packs, merges or touches the game-data path; the pack flow's `--deploy` flag
 stays the copy-after-build shortcut. Since 0.2.206 a pure-UE4SS artifact (no `.pak`) is valid and
@@ -33,7 +33,9 @@ and inner archives with no deployable content are warned about instead of silent
 - The `deploy` keyword is consumed only as the command head; every non-flag token after it is a
   `<mod>` operand. `--target`, `--compress`, `--with-path`, `--with-ue4ss`, `--name`, `--readme`,
   `--readme-detailed`, `--secure` and `--verbatim` are deploy-only: on any other surface they are
-  refused, as are pack/mods/setup/convert flags and `--modlist`.
+  refused, as are pack/mods/setup/convert flags and `--modlist`. `--preset` is valid only with
+  `imc pack` (pack presets: `jkimm`/`cfimm`/`slimm`/`imcmm`) or `imc deploy` (deploy presets);
+  `--preset` outside both is refused with exit `1`.
 - `--readme` is context-sensitive: after `imc deploy` it means "also upload the readme"; elsewhere
   `--readme`/`-r` stays the read-only display flag.
 - `--target` is repeatable and its value is optional. A non-flag token immediately after
@@ -79,8 +81,9 @@ one. A readme is paired with the first `.pak` and uploaded as `<pak file name>.r
 archive that yields no `.pak` and no UE4SS component (e.g. a spec/data-only `.EXMODZ` or
 `.patch.zip`, or an inner archive that could not be unpacked) is recorded. The root paks/components
 still deploy, deploy never repacks, and one human warning per artifact is printed on stderr
-(`Deploy: WARNING: <mod>: skipped inner archive(s) with no deployable .pak or UE4SS component
-(deploy never repacks): ...`). JSON `mods[].skippedArchives` lists the basenames (deduplicated,
+(`[Deploy] WARNING: <mod>: skipped inner archive(s) with no deployable .pak or UE4SS component
+(deploy never repacks): ...` in human mode; `--json` stderr keeps the raw `Deploy: WARNING:` prefix).
+JSON `mods[].skippedArchives` lists the basenames (deduplicated,
 deterministic order) only when non-empty; the top-level archive itself is never recorded as skipped
 and a top-level archive with no paks/components keeps the existing resolution failure. `ok`/exit
 semantics are unchanged (attempted uploads still decide `0`/`1`/`2`).
@@ -88,31 +91,71 @@ semantics are unchanged (attempted uploads still decide `0`/`1`/`2`).
 ## Verbatim packed-file upload (0.3.242)
 
 `--verbatim` (deploy-only, refused on every other command) replaces the unused-mod resolution and
-upload copies ONE already packed mod file byte-for-byte - e.g. `Icarus server modpack - w264.MODPACK7z`,
-a `.patch.7z`, `.7z` or `.zip` - with no archive inspection, extraction, repacking or compression.
-It is the single-file distribution path for an already built container (the sandbox `deploy.ps1`
-uses it to put the `.MODPACK7z` + its readme on `/web/`).
+upload copies ONE already packed mod file byte-for-byte - e.g. `Icarus server modpack - w264.MODPACKZ`,
+a `.MODPAK7z`, `.patch.7z`, `.7z` or `.zip` - with no archive inspection, extraction, repacking or
+compression. It is the single-file distribution path for an already built container (the sandbox
+`deploy.ps1` uses it to put the `.MODPACKZ`/`.MODPAK7z` + readmes on `/web/`).
 
 - **Operand**: exactly one direct regular file (relative or absolute path); a missing operand never
   falls back to the last repacked `.pak` or an online download, a folder and multiple operands are
   refused, and a missing file reports `(not found)`.
-- **Refusals**: `--compress`, `--with-path`/`--withpath`, `--with-ue4ss` and `--readme-detailed`
-  cannot be combined with `--verbatim`; `--target` (repeatable), `--name <base>`, `--readme
-  [<template>]`, `--secure` and `--json` work as usual.
+- **Refusals**: `--preset`, `--compress`, `--with-path`/`--withpath`, `--with-ue4ss` and
+  `--readme-detailed` cannot be combined with `--verbatim`; `--target` (repeatable), `--name <base>`,
+  `--readme [<template>]`, `--secure` and `--json` work as usual.
 - **Upload name**: without `--name` the file's own basename, flat at every target (no layout
   prefix). `--name <base>` renames the upload to `<base>` plus the packed file's own extension
-  (e.g. `--name "Icarus server modpack - w265"` -> `Icarus server modpack - w265.MODPACK7z`); a
+  (e.g. `--name "Icarus server modpack - w265"` -> `Icarus server modpack - w265.MODPACKZ`); a
   default paired readme follows `<uploaded>.md`. The JSON row carries `origin: "verbatim"`,
   `compressed: null`, and the abort/final summary adds `verbatim: true`.
 - **Readme pairing**: a readme found beside the file (`<file>.md`, `<file>.readme.md`, then
   `<file base>.readme.md`/`<file base>.md`/`<file base>.txt` and the directory `readme.*` fallback)
-  uploads as `<uploaded>.md` by default (e.g. `...w264.MODPACK7z.md`), unlike the plain-artifact
+  uploads as `<uploaded>.md` by default (e.g. `...w264.MODPACKZ.md`), unlike the plain-artifact
   `<pak>.readme.md`; with `--name` the default readme name follows the renamed upload. `--readme`
   never generates or creates a readme - it only names the already found sidecar. With `--readme
   "<template>"` the existing placeholders apply (`<name>` = the full uploaded file name,
   `<basename>` = it without extension, `<ext>`, plus `<week>`/`<version>`), so `--readme
-  "<name>.md"` yields `Icarus server modpack - w264.MODPACK7z.md`; bare `--readme` stays
+  "<name>.md"` yields `Icarus server modpack - w264.MODPACKZ.md`; bare `--readme` stays
   `<basename>.md`. `--readme` with no found readme is an error.
+
+## Deploy presets (0.3.248)
+
+`imc deploy ... --preset <pak|7z|zip|pak7z|pakz|exmodz>` (case-insensitive; valid only with
+`imc pack` or `imc deploy`, refused elsewhere with exit `1`):
+
+| preset | meaning |
+| --- | --- |
+| `pak` | the current deploy behavior/default (no compression) |
+| `7z` | compress 7z, keeping the `.7z` extension |
+| `zip` | compress zip, keeping the `.zip` extension |
+| `pak7z` | compress 7z with the exact extension `.MODPAK7z` (small handler-deployable archive) |
+| `pakz` | compress zip with the exact extension `.MODPAKZ` (small handler-deployable archive) |
+| `exmodz` | compress zip with the exact extension `.EXMODZ`; **keeps `--with-path`** |
+
+- The modpak presets build the **small handler-deployable archive**: the `.pak`(s), the carried
+  `ue4ss/` component folders (if any) and the readme at the archive root. They **ignore
+  `--with-path`** (a notice is printed when it was passed). `.MODPAK7z`/`.MODPAKZ` are input-only
+  handler archives (not `imc pack` containers).
+- `exmodz` keeps `--with-path`: with it the archive nests the pak/readme under
+  `Icarus/Content/Paks/mods/` and components under `Icarus/Binaries/Win64/ue4ss/Mods/<Name>/`, and
+  the `.EXMOD` nests beside the pak/readme (pure-UE4SS: root); without it the usual flat layout.
+- **Basic `.EXMOD` (every compressed deploy archive)**: `--compress` (bare or explicit), `7z`,
+  `zip`, `pak7z`, `pakz`, `exmodz` and `--preset X --compress Y` all add a basic
+  `<name>.EXMOD` entry: `buildExmodDocument` with rows `[EndOfMod]`, `Level2: "True"`, title
+  `IMC Merged Mod` / file `IMC_Merged_Mod`, description `Merged by icarus-mod-cli`, no `type`,
+  `id` = `<mod_id_owner>/<fileName>` (`resolveModIdOwner`, resolved in `main.ts`; fallback
+  `imc-convert`), author/version/week from the artifact's sidecar (`artifactSidecar`:
+  modinfo/EXMOD files and merged build EXMOD) when present, else `icarus-mod-cli` / `1.0` /
+  `w<host.week>`. `--name <base>` overrides the identity base for name and fileName (e.g.
+  `--name w265` -> `w265.EXMOD` / title `w265`); archive placement is flat at the archive root,
+  except `exmodz` with `--with-path` (nested beside the pak/readme). Loose `pak`/`--verbatim` are
+  unchanged. Direct archive deploy (handler path) already ignores `.EXMOD` entries and never copies
+  them into the target.
+- `--preset` is only a default: an explicit `--compress` overrides only its compression format
+  while the preset extension stays (`--preset pak7z --compress zip` writes zip bytes named
+  `.MODPAK7z`; `--preset pakz --compress 7z` writes 7z bytes named `.MODPAKZ`; `--preset exmodz
+  --compress 7z` writes 7z bytes named `.EXMODZ`).
+- `--preset` is refused with `--verbatim`; an invalid preset exits `1`. JSON `summary.preset` is
+  present only when `--preset` was given.
 
 ## Targets and transports
 
@@ -134,8 +177,8 @@ uses it to put the `.MODPACK7z` + its readme on `/web/`).
   tried (`duck -y -e overwrite [--parallel N] --upload <url> <file|folder>`); when duck is missing or
   fails, `curl` is tried (dav/davs -> http/https PUT; ftps implicit TLS, then explicit AUTH TLS
   `ftp://` + `--ssl-reqd`). Falling back never is silent: when a transport fails and another
-  remains, stderr (progress cleared first) gets `Deploy: <driver> upload failed <what> -> <target>:
-  <error> - falling back to <next>` (`rclone -> duck`, `duck -> curl`). All failing reports each
+  remains, stderr (progress cleared first) gets `[Deploy] <driver> upload failed <what> -> <target>:
+  <error> - falling back to <next>` (`rclone -> duck`, `duck -> curl`; human mode). All failing reports each
   error (`rclone: ... | duck: ... | curl: ...`).
   When no tool exists the upload fails at once with `UPLOAD_NO_TOOLS_ERROR` (names rclone/duckcli)
   and is never retried. **Other schemes:** the mapped cloud schemes in the transport table try
@@ -166,8 +209,8 @@ uses it to put the `.MODPACK7z` + its readme on `/web/`).
   `Uploading <what> (<total> MB)` row (`Uploading IMC_Merged_Mod_P.pak (1380.7 MB) [rclone]`; plain
   `[driver]` under `NO_COLOR`; absent when no driver is passed).
 - **Automatic wait + retry:** every failed remote upload waits **10 s** and retries up to **10**
-  times (`Deploy: upload failed <what> -> <target>: <error> - retry <n>/<max> in 10s` on stderr,
-  progress cleared first). `IMC_DEPLOY_RETRIES` (default 10), `IMC_DEPLOY_RETRY_DELAY_MS` (default
+  times (`[Deploy] upload failed <what> -> <target>: <error> - retry <n>/<max> in 10s` on stderr,
+  progress cleared first; human mode). `IMC_DEPLOY_RETRIES` (default 10), `IMC_DEPLOY_RETRY_DELAY_MS` (default
   10000) and `IMC_DEPLOY_PARALLEL` (default 4, floor 1) override them; tests set them low. Config
   failures (missing tools, invalid/unsupported scheme) carry `noRetry` and fail immediately.
 - **Folder staging:** remote folder uploads stage the exact file list by hardlink (copy fallback)
@@ -223,8 +266,8 @@ installs; `setup all` runs it info-only.
   are never deployed. See [UE4SS assets](imc-ue4ss-assets.md#component-detection).
 - **Mirror prune (0.2.207, WP-6):** a **local** component deploy makes `<Mods>/<Name>/` match the
   source component: shipped files are copied/overwritten, files and empty subfolders the source no
-  longer ships are deleted, and every removal is logged (`Deploy: UE4SS <Name>: removed <N> stale
-  file(s): <rel>, ...`). A destination `config.lua` is **never pruned** (even when the source ships
+  longer ships are deleted, and every removal is logged (`[Deploy] UE4SS <Name>: removed <N> stale
+  file(s): <rel>, ...` in human mode). A destination `config.lua` is **never pruned** (even when the source ships
   none); a stale `config.default.lua` is removed. `Mods/` root, `mods.txt`, other mods and the core
   are untouched; remote uploads have no prune. JSON `ue4ss[].removed` lists removed forward-slash
   relative paths sorted, only when non-empty; copy returns `{target, files, keptPlayerConfig,
@@ -277,7 +320,7 @@ target is the configured `<Content>/Paks/mods` dir. `<Ue4ss>` = `ue4ss/Mods/<Nam
 | no compress | local game | flat `<target>/<pak>`, readme `<target>/<readme>` | `<ModsFolderPath or Win64/ue4ss/Mods>/<Name>/` (copy + prune) |
 
 Local nested uploads create parent directories. Log lines show the target-relative upload name
-(e.g. `Deploy: Icarus/Content/Paks/mods/Alpha_P.pak -> <target>`), while `deployed[].artifact`
+(e.g. `[Deploy] Icarus/Content/Paks/mods/Alpha_P.pak -> <target>` in human mode), while `deployed[].artifact`
 stays the file basename. The four path levels are fixed - the flag does not mirror a custom
 `icarus_content_mod_path`.
 
@@ -296,9 +339,12 @@ separately when `--readme` is also given. A generation error is reported per art
   line, then `N. [<mod>](#<slug>)` links, followed by one `## <mod>` section per mod.
 - **⚠️ UE4SS notice (D-I, 0.2.233):** every generated readme inserts
   `**⚠️ UE4SS is required — current UE4SS core version: <v>.**` right below the title
-  (`ue4ssReadmeNotice`, version: `--with-ue4ss` → container `core.version` → config pin → `latest`;
-  normalized, `v` stripped). Reused merge-order `.md` files already carry it (`parseMergeList` skips
-  notice lines).
+  (`ue4ssReadmeNotice`, version: `--with-ue4ss` → container `core.version` → config pin → installed
+  managed core → `latest`; normalized, `v` stripped). Reused merge-order `.md` files already carry
+  it (`parseMergeList` skips notice lines). For 2+ mods the readme ends with the raw
+  `<modpack ... />` tag after three newlines (sidecar tag wins, else the 2+-constituent
+  `.modpack.json` without `id`) unless config `add_modpack_tag` is `false`; see
+  [UE4SS assets](imc-ue4ss-assets.md#modpack-readme-tag).
 - **GitHub-style heading slugs** count the title heading and every mod/content heading in document
   order: lowercase, unicode letters/numbers/`_`/`-` kept, spaces → `-`, other punctuation removed;
   duplicates get `-1`, `-2`, ... (e.g. the title `IMC Merged Mod` takes `imc-merged-mod`, a later
@@ -337,6 +383,10 @@ The default archive base drops `.pak` **and** a trailing `_P` (`IMC_Merged_Mod_P
 upload alike; without `--compress` a paired readme follows the renamed pak as
 `<base>.pak.readme.md` unless `--readme` overrides.
 
+A deploy preset (`--preset pak7z|pakz|exmodz|7z|zip`) selects the compression + extension as
+described under [Deploy presets](#deploy-presets-03248); an explicit `--compress` overrides only the
+format. Every compressed archive also carries the basic `.EXMOD` (see the same section).
+
 Both `--name` and `--readme` expand `<week>` (the release-aware current content week from the
 cached steamcmd record - never a fetch) and `<version>` (the mod's version from its modinfo/EXMOD
 sidecar; a merged pack reads the EXMOD in its `repack_build` folder). `--name` also knows `<name>`
@@ -365,7 +415,8 @@ errors additionally scrubbed). Transfers happen with the credential-bearing URL;
   `{ok, error, name, mod, origin, artifact, readme, compressed, target}` (`name`/`artifact` are
   the artifact basename; a failed upload carries `["error","DEPLOY_UPLOAD_FAILED","<msg>"]`),
   `,` lines between rows, then closing `"ok"`/`"error"` and a nested `summary`
-  `{withPath, withUe4ss, name, verbatim, readme, readmeDetailed, week, targets[], mods[], ue4ss[], errors[], total, core?, coreInclude?, coreAuto?, engine?}`
+  `{withPath, preset?, withUe4ss, name, verbatim, readme, readmeDetailed, week, targets[], mods[], ue4ss[], errors[], total, core?, coreInclude?, coreAuto?, engine?}`
+  (0.3.248 adds optional `summary.preset` when `--preset` was given)
   (0.2.206 adds `mods[].ue4ss`, summary `ue4ss`; see
   [UE4SS components](#ue4ss-components-02206-02207); 0.2.207 adds non-empty-only `mods[].skippedArchives`
   and `ue4ss[].removed`; 0.2.229 adds `readmeDetailed`; 0.2.233 adds `withUe4ss`, optional
@@ -378,13 +429,14 @@ errors additionally scrubbed). Transfers happen with the credential-bearing URL;
   not load in this game build" warning. URL/folder uploads omit it.
 - Exit `0` all uploads succeeded, `1` nothing deployed (or a usage error), `2` partial success.
 - Text mode ends with one closing finish line on stdout, so an interrupted run is never mistaken
-  for a completed one: `Deploy: finished OK - all <N> upload(s) succeeded`,
-  `Deploy: finished with errors - <succeeded>/<N> upload(s) succeeded, <failed> failed[, <M> mod
-  error(s)]`, or `Deploy: finished with errors - nothing uploaded`. `--json` stays pure (no finish
+  for a completed one: `[Deploy] finished OK - all <N> upload(s) succeeded`,
+  `[Deploy] finished with errors - <succeeded>/<N> upload(s) succeeded, <failed> failed[, <M> mod
+  error(s)]`, or `[Deploy] finished with errors - nothing uploaded` (human mode; `--json` stderr
+  keeps the raw `Deploy:` module prefix on warnings/errors and stays pure - no finish
   line). Upload/compress progress rows are transient interactive-TTY output only: redrawn in place
   in one stderr write and erased right before the next real output line (never immediately after an
-  upload step); failed uploads/components/core keep their persistent `Deploy: failed ...` stderr
-  lines.
+  upload step); failed uploads/components/core keep their persistent `[Deploy] failed ...` stderr
+  lines (human mode).
 
 ## Code and wiring
 

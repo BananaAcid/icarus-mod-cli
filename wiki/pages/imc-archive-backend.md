@@ -1,9 +1,9 @@
 ---
 type: entity
 area: archive
-updated: 2026-12-24
-sources: [app-changelog-2026-12-02, app-agents-md-2026-12-02, 2026-12-24-research-7z-wasm, 2026-12-24-todos-7zip]
-as-of: 0.2.237
+updated: 2027-01-02
+sources: [app-changelog-2026-12-02, app-agents-md-2026-12-02, 2026-12-24-research-7z-wasm, 2026-12-24-todos-7zip, 2027-01-01-user-handler-modpak-rework]
+as-of: 0.3.248
 ---
 
 # Archive backend (native 7-Zip first / embedded 7z wasm fallback + Bun.Archive)
@@ -19,11 +19,11 @@ listing, native ladder as codec fallback); `"native"` keeps the external ladder 
   `asset_backend` in `package.json` `config` and `config_descriptions`. Read by
   `archiveBackendFrom()` in `app/core/config_keys.ts` (case-insensitive, trim;
   unknown values warn once and fall back to `"wasm"`).
-- **`wasm`**: 7z-shaped archives (`.7z`, `.patch.7z`, `.MODPACK7z`) try
-  installed 7-Zip first (fast, multicore `-mmt=on`, full codec coverage
+- **`wasm`**: 7z-shaped archives (`.7z`, `.patch.7z`, `.MODPACKZ`, `.MODPAK7z`)
+  try installed 7-Zip first (fast, multicore `-mmt=on`, full codec coverage
   including BCJ2/Deflate64/zstd 7z) and fall back to the embedded `zesven`
   wasm module when 7-Zip is missing or fails. ZIP-shaped archives (`.zip`,
-  `.EXMODZ`, `.MODPACKZ`, `.patch.zip`, `.bundle.zip`) use Bun builtins:
+  `.EXMODZ`, `.patch.zip`, `.bundle.zip`, `.MODPAKZ`) use Bun builtins:
   `Bun.Archive.write` / `Bun.Archive.extract()` stream 2 GB archives (never
   `.bytes()` or `.files()`) and `node:zlib.ZipFile` lists central-directory
   metadata only (never `Bun.Archive.files()`, which buffers every member).
@@ -33,6 +33,10 @@ listing, native ladder as codec fallback); `"native"` keeps the external ladder 
   extraction.
 - **`native`**: the external-tool ladder only (`zipBackendChain()`); 7z archives
   require 7-Zip (`imc setup 7zip`).
+- **Magic-byte sniffing (`archiveFormatForPath`/`sniffArchiveFormat`)**:
+  archive format is decided from the file's leading bytes, not the extension
+  alone. A legacy zip `.MODPACKZ` (zip bytes with the `.MODPACKZ` name) is read (unpacked as zip)
+  and follows the same repack + deploy route as a new 7z `.MODPACKZ`; new `.MODPACKZ` files are 7z.
 - **Fallback boundary**: 7z order is native 7-Zip then embedded wasm (when
   7-Zip is missing/fails; wasm codec gaps - BCJ2, Deflate64, zstd 7z - report
   the error since native was already tried or is absent). For ZIP, only
@@ -101,7 +105,7 @@ or non-finite values to `0`, trims/unknown backend -> `unknown`).
   create (plain header). Gaps: BCJ2 (`zesven`), Deflate64, zstd; brotli/lz4
   compiled but untested.
 - Create policy: solid block only when total input ≤32 MiB (matches 7z ratio on
-  small mod archives); above that non-solid so large `.MODPACK7z` entries stream.
+  small mod archives); above that non-solid so large `.MODPACKZ` entries stream.
   Encrypted create buffers whole entries (zesven limitation). Single-threaded;
   multicore 7z comes from the native-first 7z step (`7z.exe -mmt=on`), and on
   `archive_backend: "native"` native is the only path.

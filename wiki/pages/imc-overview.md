@@ -1,9 +1,9 @@
 ---
 type: entity
 area: overview
-updated: 2026-12-24
+updated: 2026-12-27
 sources: [app-agents-md-2026-12-02, app-codemap-2026-12-02, app-changelog-2026-12-02, 2026-12-23-todos-ue4ss-rework]
-as-of: 0.2.236
+as-of: 0.3.243
 ---
 
 # imc — Icarus mod-manager CLI
@@ -41,6 +41,7 @@ Do not trust `node --check` on `.ts` — it reported success on files Bun refuse
 
 | Surface | Purpose |
 | --- | --- |
+| `imc` (no arguments) | prints the full usage and exits `0`; when a `DO_SETUP` file sits next to the binary or `IMC_DO_SETUP` is set, it runs the desktop first-run flow instead ([DO_SETUP start-up](imc-do-setup.md)) |
 | `imc <mod> ... [--edit] [--deploy] [--week]` | pack/merge flow (the default command) |
 | `imc deploy [<mod> ...] [--target [<target>] ...]` | upload/copy already-built `.pak`s without repacking (or with `--verbatim` one already packed file byte-for-byte; see [deploy](imc-deploy.md)) |
 | `imc mods list\|search\|download\|extract\|update\|meta` | registry browsing and the local mod store |
@@ -54,12 +55,14 @@ version/`--pin`/`--unpin`/`--force`/`--uninstall` of the UE4SS core from the dyn
 | `imc data`, `imc week` | game-data cache listing / current content week |
 | `imc status` | offline "needs repack / needs deploy" verdict for the weekly loop |
 | `imc game updates` | multi-app (client + dedicated server) update report |
-| `imc repos`, `imc config`, `imc update` | repo listing, config printing, self-update |
+| `imc repos`, `imc config`, `imc update` | repo listing, config display/search/edit, self-update |
 | `imc start [mcp\|mcp-stdio]` | host the long-running services: `mcp` = Streamable HTTP (default, `/mcp`), `mcp-stdio` = opt-in stdio (see [MCP](imc-mcp-server.md)) |
 
 The AI help session is deliberately separate from the CLI help: `imc --help` prints the command
 reference and exits, while `imc help` writes a prompt and pauses (see
-[AI help session](imc-help-session.md)).
+[AI help session](imc-help-session.md)). Bare `imc` without a `DO_SETUP` trigger prints the same
+full usage as `imc --help` and exits `0`; the desktop first-run flow is on
+[DO_SETUP start-up](imc-do-setup.md).
 
 **Filtered help:** `imc --help <command|--option>` (or `--help=<topic>`) prints only the matching
 help block(s) built by `showUsage()` - no topic and `--help --config <overlay>` stay the full screen
@@ -118,8 +121,9 @@ that matches nothing falls through to the pack flow. See [pack flow](imc-pack-fl
 
 ## Configuration is a three-layer ladder
 
-`package.json` `config` (read-only defaults) → live store `<appdir>\config.json` (sparse overrides)
-→ `--config/-c` JSON overlay (in memory only). `CFG` is exactly that composition.
+`package.json` `config` (read-only defaults) → live store `<appdir>\config.json` (sparse overrides,
+plus any key explicitly `imc config set` to its default) → `--config/-c` JSON overlay (in memory
+only). `CFG` is exactly that composition.
 See [config store](imc-config-store.md).
 
 ## Where to look

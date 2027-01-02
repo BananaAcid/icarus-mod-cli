@@ -1,9 +1,9 @@
 ---
 type: entity
 area: mcp
-updated: 2026-12-24
+updated: 2026-12-27
 sources: [app-agents-md-2026-12-02, app-changelog-2026-12-02, 2026-12-19-json-layout-spec, 2026-12-19-json-layout-spec-extension, 2026-12-23-todos-ue4ss-rework]
-as-of: 0.2.236
+as-of: 0.3.243
 ---
 
 # imc MCP server (`imc start mcp`)
@@ -61,7 +61,7 @@ reported to stderr and falls back to the default (never silently ignored); port 
 | tool | CLI |
 | --- | --- |
 | `imc_help`, `imc_version` | `imc --help [topic]` (optional `topic`: only that command/option entry block), `imc --version` |
-| `imc_config` | `imc config [--descriptions] [--initial]` |
+| `imc_config` | `imc config ["<search term>"] [--descriptions] [--initial]`, `imc config set <exact_config_key> <json>`, `imc config reset <exact_config_key>` (fields `search`, `action: "set"\|"reset"`, `key`, raw-JSON `value`) |
 | `imc_week`, `imc_status`, `imc_repos`, `imc_data`, `imc_game_updates` | the matching read-only commands |
 | `imc_mods_list` | `imc mods [term]` |
 | `imc_mods_download` / `imc_mods_extract` / `imc_mods_update` / `imc_mods_meta` | `imc mods <sub> ...` |
@@ -73,6 +73,13 @@ reported to stderr and falls back to the default (never silently ignored); port 
 | `imc_update` | `imc update [latest\|version]` |
 | `imc_ai_help_session` | `imc help\|ai --no-wait ["<question>"]`, or `imc help --prompts` with `prompts:true` |
 | `imc_run` | any argv (except `start` / `--edit`) |
+
+`imc_config` is the one read/write typed tool (`readOnlyHint: false`, `destructiveHint: false`):
+display/search accepts `search` (plus `descriptions`/`initial`), while `action: "set"` needs `key` +
+raw JSON `value` and `action: "reset"` needs `key`; conflicting fields (action with
+search/descriptions/initial, missing key/value, value on reset) are rejected when building argv.
+`set` writes the key explicitly even when the value equals the package default; only `reset`
+removes it. The result JSON masks secret-like values exactly like the CLI.
 
 Each typed tool accepts its command's flags plus `json` (default true). A non-zero exit is a tool
 result with `isError: true` and the CLI's stderr in the text — never a JSON-RPC transport error.

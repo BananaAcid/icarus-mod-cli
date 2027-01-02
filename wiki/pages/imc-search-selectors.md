@@ -1,9 +1,9 @@
 ---
 type: entity
 area: search
-updated: 2026-12-19
-sources: [app-agents-md-2026-12-02, app-changelog-2026-12-02, 2026-12-04-todo-download-nxm-nexus, 2026-11-28-todos-filters, 2026-12-17-todo-image, 2026-12-18-todos-ue4ss]
-as-of: 0.2.228
+updated: 2027-01-02
+sources: [app-agents-md-2026-12-02, app-changelog-2026-12-02, 2026-12-04-todo-download-nxm-nexus, 2026-11-28-todos-filters, 2026-12-17-todo-image, 2026-12-18-todos-ue4ss, 2027-01-01-user-handler-modpak-rework]
+as-of: 0.3.248
 ---
 
 # Mod search, filters and selectors (v0.1.83)
@@ -177,8 +177,8 @@ The candidate scan + ambiguity path engages for the selector kinds (`id`, `idreg
 `idshaped`) and for ANY `-f`. **More than one hit is reported as a candidate list and exits non-zero —
 never a silent first hit.** File-scoped filters also PICK the container (`-f filetype:pak` downloads
 the pak); without one, the `pickModFile` ladder decides
-(`exmodz > bundlezip > zip > modpackz > patchzip > patch7z > modpack7z > 7z > exmod > pak > nexus >
-…`, see [mod resolution](imc-mod-resolution.md#pickmodfile-multi-file-mods)).
+(`exmodz > bundlezip > zip > modpackz > patchzip > patch7z > 7z > exmod > pak > nexus > …`, see
+[mod resolution](imc-mod-resolution.md#pickmodfile-multi-file-mods)).
 
 ## Bulk surfaces and messaging
 
@@ -199,7 +199,7 @@ field-prefixed regex, and trailing qualifiers.
 
 - **Local identity is the operand's LAST segment.** A local folder has no owner, so `owner/Mod` and
   `owner/repo/Mod` both name the folder `Mod`. A trailing per-file key (`pak`/`exmodz`/`zip`/`exmod`/
-  `modpackz`/`patchzip`/`patch7z`/`modpack7z`/`7z`/`file` — every archive-kind token) is dropped only
+  `modpackz`/`modpak7z`/`modpakz`/`patchzip`/`patch7z`/`7z`/`file` — every archive-kind token) is dropped only
   at 3+ segments, so a 2-segment `owner/Mod` is never hijacked by a mod literally named `pak`.
 - **Relative paths stay silent.** Only an explicit EXISTING path carrying `-f` prints
   `Filters ignored: the operand is an existing path (<p>)`.
@@ -213,7 +213,8 @@ An operand is a URL only with an explicit scheme — `host/x.pak` stays a NAME. 
 resolves against the online source even when the command otherwise prefers local copies.
 
 - With an archive extension (any `ARCHIVE_KINDS` suffix — `.pak`/`.exmodz`/`.zip`/`.patch.zip`/
-  `.MODPACKZ`/`.patch.7z`/`.MODPACK7z`/`.7z`/`.exmod`, query/hash stripped) the URL IS the file.
+  `.MODPACKZ`/`.MODPAK7z`/`.MODPAKZ`/`.patch.7z`/`.7z`/`.exmod`, query/hash stripped) the URL IS
+  the file.
 - Without one it NAMES a mod and the SIBLING `<dir>/modinfo.json` names the entry + container. When
   there is no sibling, ONE redirect-following `HEAD` probe (`headRequest`) may still accept it: if
   `Content-Disposition` advertises a supported archive name (`headerFileName` → any archive kind),

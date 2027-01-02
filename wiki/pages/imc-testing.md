@@ -1,9 +1,9 @@
 ---
 type: entity
 area: testing
-updated: 2026-12-25
-sources: [app-agents-md-2026-12-02, app-changelog-2026-12-02, 2026-12-18-todos-ue4ss, 2026-12-19-json-layout-spec, 2026-12-19-json-layout-spec-extension, 2026-12-23-todos-ue4ss-rework, 2026-12-24-test-cleanup]
-as-of: 0.3.241
+updated: 2027-01-02
+sources: [app-agents-md-2026-12-02, app-changelog-2026-12-02, 2026-12-18-todos-ue4ss, 2026-12-19-json-layout-spec, 2026-12-19-json-layout-spec-extension, 2026-12-23-todos-ue4ss-rework, 2026-12-24-test-cleanup, 2027-01-01-user-handler-modpak-rework]
+as-of: 0.3.248
 ---
 
 # Testing and environment cheat sheet
@@ -69,6 +69,31 @@ bun tests\<name>.mjs                 # individual test / probe
   `tests/probe_zip_extract_e2e.mjs` pins the `extractZip()` wasm branch plus the native calls, and
   `tests/probe_pack_command_e2e.mjs` V14 uses `sevenzWasmAvailable()`. Rules:
   [archive backend](imc-archive-backend.md).
+- Bare-start `DO_SETUP` flow: `tests/test_start_up.mjs` (65 checks: parser/gates, trigger extras +
+  warnings, `run.json` read/write/retry, first-start/refresh host flows, `*_setup.zip` exclusion,
+  CLI bare/`--help`/`setup` exit codes). Rules: [DO_SETUP start-up](imc-do-setup.md).
+- Release packaging (`builder/build_bun.mjs --release`, `builder/release_zip.mjs`,
+  `builder/release_assets.mjs`): `tests/test_release_zip.mjs` (45 checks: CRC vector, entry
+  names/order, payload round-trip, CRC, compression method, Unix create-system 3 + modes
+  0755/0644, traversal rejection, atomic replace, release/payload/setup-variant naming, default
+  `DO_SETUP` content, normal ZIP without `DO_SETUP` vs setup ZIP with root marker);
+  `tests/test_update_version.mjs` (88 checks, incl. `updatePayloadName()` vectors and the legacy
+  dashed single-magic fallback) and `tests/probe_update_self.mjs` (101: plain `imc.exe` ZIP install
+  plus legacy dashed payload); `tests/test_start_up.mjs` V9 excludes `*_setup.zip` (incl.
+  `imc-windows-x64_setup.zip`) from self-update assets. Rules:
+  [build and versioning](imc-build-and-versioning.md), [DO_SETUP start-up](imc-do-setup.md).
+- Linux/Wine install discovery (`engine/game_discovery.ts`) has a unit gate
+  `tests/test_linux_discovery.mjs` (65 checks: VDF/ACF parsers, Linux Steam roots + manifests,
+  manifest-less fallback, Lutris native/Flatpak SQLite + YAML + YAML-only fallback, SteamCMD/server
+  dirs, native/Flatpak Bottles incl. uppercase Wine paths, Heroic Epic/GOG/Nile/sideload libraries,
+  `GamesConfig` prefixes/targetExe, standalone legendary, custom default install/prefix folders,
+  UMU `~/Games/umu/<GAMEID>` + `~/Games/<store>` prefixes, mixed-case drive paths, corrupt JSON,
+  dedupe, empty-home/no-install, client-before-server precedence) and an offline CLI e2e
+  `tests/probe_linux_discovery_e2e.mjs` (13 checks: sandbox `imc config` with a Lutris client +
+  Steam/Bottles/Heroic GOG servers + Heroic Epic client + UMU prefix client fixture home,
+  `process.platform` patched to `linux` via `--preload`; Lutris client wins, then Heroic Epic client
+  after Lutris is removed, then UMU prefix client after Heroic is removed). Rules:
+  [config store](imc-config-store.md#discovery).
 - Spawning probes use `process.execPath` (== `bun`), never a literal runtime name.
 - The AI help session has a unit gate (`tests/test_command_help.mjs`), the `harnesses` launcher
   unit gate (`tests/test_harness_cmd.mjs`: tokenizer, placeholders, `cmd`-array/`&&` chains) and an
@@ -170,6 +195,12 @@ batch codes.
   `gameMods` (deploy folder) and `permissiblePath` (Config-Location base). The other directories stay
   relative config values, so scripts resolve that ladder once (the `AUTOMATION.README.md` helpers do).
   `--descriptions` / `--initial` switch to a description map / bundled package.json defaults.
+  A search term (`imc config "<term>" --json`) filters keys/displayed values only; no match prints
+  `{}` + stderr hint (exit 0). `imc config set <key> <json> --json` returns
+  `{action:"set", key, value, changed}` (stored explicitly, even equal to the default) and
+  `imc config reset <key> --json` returns
+  `{action:"reset", key, value, alreadyDefault, changed}` (secret values masked; errors use the
+  normal `ok:false` abort document, exit 1).
 - **`imc status --json`** is the offline "needs repack / needs deploy" verdict; it never fetches.
 - **TTY progress** is a throttled stderr activity display (never stdout), shown only on an
   interactive console: stdin, stdout and stderr all real non-dumb terminals (`isInteractiveTTY` on
@@ -242,6 +273,30 @@ Unit gate: `tests/test_pack_log.mjs` (101 checks: gate precedence, padding/inden
 colored/plain strip parity, bold/dim, streams, JSON-mode plain). Pack-flow regression probes pin
 the structured tags on stdout/stderr.
 
+### Human output markers (0.3.246, warnings/info 0.3.247)
+
+The approved action commands (repack/merge, `pack`, `deploy`, named `mods extract`/`download`/
+`update`, `convert`/`--verify`, `setup <target>`/`all`) prefix every non-empty human output line
+with one leading marker through `app/core/cmd_log.ts`: `[Tag]` or composite `[Tag] [Sub]`
+(`[Convert] [Verify]`, `[Setup] [<subcommand>]` incl. `[Setup] [all]`, and per-item
+`[Download] [Mod  i/N]` / `[Update] [Mod  i/N]` via `name_batch.ts` `itemScope` /
+`mods_update.ts` per-candidate scope). `withCmdScope(scope, fn)` patches
+console log/info/warn/error for the command duration, maps the historical `Deploy:`/
+`convert ...:`/`Setup ...:` prefixes to the active scope, and leaves `--json` untouched. Error
+lines written to stderr carry `[Tag] [ERROR] rest` or `[Tag] [Sub] [ERROR] rest` with `[ERROR]`
+and the message in bold bright red (`cmdErrorLine`/`cmdErrorFormat`); warning lines
+(`console.warn` or a `Warning:`/`WARNING:` line on the error stream) carry `[Tag] [WARNING] rest`
+in bold yellow with the redundant prefix dropped (`cmdWarningLine`/`cmdWarningFormat`; Pack scope
+keeps `[Pack] [WARN]`); top-level errors use the recorded root scope (`lastCmdScope`). Setup
+info-only blocks (hints/instruction/status texts) print through `logInfoLines`: message text bold
+cyan, `ℹ️` after the tags on the first non-empty line, raw legacy lines unchanged outside a
+command scope or under `--json`. Colors are gated per stream (stdout for logs, stderr for
+warnings/errors). The live download progress block is written directly to stderr (outside the
+console patch), so its transient rows stay unprefixed and are cleared (`progressClear`) before
+the buffered `[Tag] [Mod  i/N]` lines flush. Grammar, palette, eligible list and probes:
+[output markers](imc-output-markers.md). Unit gate: `tests/test_cmd_log.mjs` (172 checks); the
+color-preserved before/after captures live in `COMPARE.md` at the repo root.
+
 `runCapture` in `tests/test_workflow/lib.mjs` supports `tee`/`teePrefix`: stdout/stderr are written to
 the console in real time (with a step prefix) while still being captured for the step log.
 
@@ -261,8 +316,9 @@ gist lists, caches, `imc repos` echo and sidecar URLs stay byte-verbatim. It han
 | kind | check |
 | --- | --- |
 | `.pak` | structured check via the backend's info/list exit — a pak's backing store STARTS WITH zero bytes (the index is in the file tail), so never check offset 0 for a magic |
-| zip-shaped (`.exmodz` / `.MODPACKZ` / `.zip` / `.patch.zip` / `.bundle.zip`) | `PK` signature at offset 0 |
-| 7z-shaped (`.7z` / `.patch.7z` / `.MODPACK7z`) | 7z signature `37 7A BC AF 27 1C` at offset 0 |
+| zip-shaped (`.exmodz` / `.zip` / `.patch.zip` / `.bundle.zip` / `.MODPAKZ`) | `PK` signature at offset 0 |
+| 7z-shaped (`.7z` / `.patch.7z` / `.MODPACKZ` / `.MODPAK7z`) | 7z signature `37 7A BC AF 27 1C` at offset 0 |
+| legacy zip `.MODPACKZ` | either signature accepted (dual-format slot) and read as zip by magic sniffing (same repack + deploy route as 7z); new `.MODPACKZ` is 7z |
 
 Failure → `File verification failed: <path> - <reason>` on stderr, no unpacking. Sidecars are
 deliberately not signature-checked.

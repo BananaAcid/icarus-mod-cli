@@ -1,9 +1,9 @@
 ---
 type: entity
 area: setup
-updated: 2026-12-24
+updated: 2026-12-27
 sources: [app-agents-md-2026-12-02, app-changelog-2026-12-02]
-as-of: 0.2.238
+as-of: 0.3.243
 ---
 
 # Shell completions (`app/autocomplete/`, `imc setup autocomplete`)
@@ -20,16 +20,15 @@ and install logic live in `app/core/autocomplete.ts`; the CLI step is
   `choices`, `flags`, `enums`, `contexts`):
   - `choices` groups candidates (`{value, desc}`) for the root commands, `setup` targets,
     `autocomplete` shells, `start` services, `mods` subcommands, `ue4ss` modes, `update` operands,
-    pack presets/types/containers, merge-option flags, etc. The root group is `commands` (help
+    pack presets/types/containers, `config` operands (`set`, `reset`), merge-option flags, etc. The root group is `commands` (help
     order: `help`, `ai`, `start`, `config`, `week`, `repos`, `data`, `status`, `update`, `game`,
     `unpack`, `mods`, `convert`, `deploy`, `pack`, `setup`).
   - `flags` maps every flag to `{desc, value: "none" | "required" | "optional"}`.
   - `enums` maps value flags to their values (`--format`, `--unpacker`, `--preset`, `--type`,
     `--container`, `--diff`, `--pin-version`, `--week`, `--image`, ...).
-  - `contexts` keys are `root`, `repack` (the bare `<mod>` repack fallback), a command name, or
-    `"<command> <subcommand>"`; each carries `args` (a `choices` group), `flags` (command-specific
-    flags) and/or `subcommands` (declared so the parent args and the `"cmd sub"` contexts cannot
-    drift).
+  - `contexts` keys are `root`, `repack` (bare `<mod>` fallback), a command, or `"<command> <subcommand>"`;
+    each has `args` (choices group), `flags` and/or `subcommands` (parent args and `"cmd sub"` drift
+    guard). `config set`/`config reset` subcontexts offer no args and hide `--descriptions`/`--initial`.
 - **Validation** — `buildAutocompleteModel()` throws on a spec typo at import/render time:
   unknown global/enum/context flags, invalid value kinds, unknown choice groups, unknown context
   keys, malformed subcontext keys, a declared subcommand without its `"key sub"` context, a
@@ -90,11 +89,11 @@ each shell's normal completion behaviour.
   `Documents\PowerShell\Microsoft.PowerShell_profile.ps1` for `pwsh`; elsewhere
   `${XDG_CONFIG_HOME:-~/.config}/powershell/Microsoft.PowerShell_profile.ps1` for both. Fish is a
   drop-in at `${XDG_CONFIG_HOME:-~/.config}/fish/completions/imc.fish` with no profile edit.
-  `upsertAutocompleteBlock()` replaces an existing block in place (handling CRLF after the end
-  marker), preserves every byte outside the markers, repairs a start marker without an end marker
-  by replacing from the marker on, and is idempotent. An identical script is not rewritten
-  (`already up to date`); the profile logs `created profile` / `updated profile` /
-  `already installed`.
+  `upsertAutocompleteBlock()` replaces an existing block in place (CRLF-aware after the end marker),
+  preserves bytes outside the markers, repairs a start without an end marker by replacing from the
+  marker on, and is idempotent. An identical script is not rewritten (`already up to date`); the
+  profile logs `created profile` / `updated profile` / `already installed`. Installed scripts embed
+  a `spec.json` snapshot; re-run `imc setup autocomplete [<shell>|all]` after an update to refresh.
 - **`--show`** — prints ONLY the rendered script to stdout (no log lines, no files, no JSON) for
   redirection (`imc setup autocomplete --show > auto.txt`). It takes a single shell (not `all`),
   works for `powershell` on any OS, and cannot be combined with `--json` (exit `1`). With no operand
@@ -103,8 +102,8 @@ each shell's normal completion behaviour.
   `--show all`, `--show --json`, installing `powershell` (Windows PowerShell 5.1) off Windows, and
   `--force` all exit `1`; I/O failures log `could not write <path>` / `could not update <path>` and
   return `false` (exit `3`); with `all`, the remaining shells still install after one fails. The
-  install logs `Setup autocomplete: installed (<shells>) - restart the shell to load the
-  completions`.
+  install logs `[Setup] [autocomplete] installed (<shells>) - restart the shell to load the
+  completions` in human mode (`Setup autocomplete: installed ...` on `--json` stderr).
 - **Inside `setup all`** — the step is **info-only**: it logs the
   `imc setup autocomplete <shell>|all` install hint and the shell list and returns true without
   editing any script, rc or profile file. The step sits between `wiki` and `nxm-handler`.
@@ -137,12 +136,13 @@ are shipped). `imc setup autocomplete` touches no network.
   hint; a direct `imc setup autocomplete` is the explicit opt-in.
 
 ## Completion tests
-`tests/test_autocomplete.mjs` (186 checks): spec validation, resolver cases (root, repack fallback,
-subcontexts, positional args, value-flag enums, optional value flags, prefix filter), rendered
-scripts per shell (marker replaced, data names consistent, PowerShell one-element nesting),
-target/default-shell helpers, win32/unix/XDG install paths, profile block/upsert idempotency + CRLF
-+ broken marker, `runSetupAutocomplete` with in-memory IO (`--show`, default shell, bash idempotent,
-existing rc preserved, fish drop-in, `all` per OS, unsupported `powershell`, write failures, `setup
-all` info-only), spec↔`imc -h` sync, and CLI `--show`/refusal behavior. `test_setup_steps.mjs`
+`tests/test_autocomplete.mjs` (200 checks): spec validation, resolver cases (root, repack fallback,
+subcontexts, positional args, value-flag enums, optional value flags, prefix filter; `config`
+operands `set`/`reset` + `config set`/`config reset` subcontexts hiding display-only flags),
+rendered scripts (marker replaced, data names consistent, config data injected, PowerShell
+one-element nesting), target/shell helpers, win32/unix/XDG install paths, profile block/upsert
+idempotency + CRLF + broken marker, `runSetupAutocomplete` in-memory IO (`--show`, default shell,
+bash idempotent, rc preserved, fish drop-in, `all` per OS, unsupported `powershell`, write
+failures, `setup all` info-only), spec↔`imc -h` sync, and CLI `--show`/refusal behavior. `test_setup_steps.mjs`
 pins the `setup all` order; `test_mcp_server.mjs` covers MCP `shell`/`show`;
 `probe_command_help.mjs` and the golden pin the help text. See [testing](imc-testing.md).

@@ -1,9 +1,9 @@
 ---
 type: entity
 area: terminology
-updated: 2026-12-12
-sources: [app-agents-md-2026-12-02, app-changelog-2026-12-02]
-as-of: 0.2.169
+updated: 2027-01-02
+sources: [app-agents-md-2026-12-02, app-changelog-2026-12-02, 2027-01-01-user-handler-modpak-rework]
+as-of: 0.3.248
 ---
 
 # Terminology — modbundle / modpack / mergepack
@@ -17,7 +17,8 @@ The distinction is **internal/development vocabulary**; user-facing text may sta
 | **merged mod** | a SINGLE mod merged against the game data | the per-file merge result |
 | **modpack** | INTERNAL/DEV: several mods COMBINED, before the game-data merge | EXTERNALLY, users/readmes may call both the combined and the game-merged form a "modpack" — do not force the distinction |
 | **mergepack** | INTERNAL/DEV ONLY: a modpack AFTER it was merged against the game data | what the multi-mod pack flow produces (`IMC_Merged_Mod_P.pak`); artifact names stay unchanged |
-| **`.MODPACKZ`** | a ZIP-shaped **container** written by `imc pack` (mixed/minimal/none) by default; `--container` can pick any of `.EXMODZ`/`.zip`/`.patch.zip`/`.MODPACKZ`/`.patch.7z`/`.MODPACK7z`/`.7z` | payload + `.modpack.json` recipe (`mixed`: `_imc/` rebuild sources); never a `.pak`, never deployed; [pack command](imc-pack-command.md) |
+| **`.MODPACKZ`** | the only modpack **container**, **7z**-shaped, written by `imc pack` (mixed/minimal/none) by default; `--container` can pick any of `.EXMODZ`/`.zip`/`.patch.zip`/`.bundle.zip`/`.MODPACKZ`/`.patch.7z`/`.7z`; legacy zip `.MODPACKZ` files still read (unpacked as zip) by magic sniffing and repack + deploy like 7z on a modpack trigger | payload + `.modpack.json` recipe (`mixed`: `_imc/` rebuild sources); never a `.pak`, never deployed directly; a modpack-triggered handler download repacks + deploys it; [pack command](imc-pack-command.md) |
+| **`.MODPAK7z` / `.MODPAKZ`** | small handler-deployable archives written by `imc deploy --preset pak7z` (7z) / `pakz` (zip): `.pak`(s) + `ue4ss/` components + readme at the archive root | input-only for pack/unpack (not `imc pack --container` tokens); ignore `--with-path`; [deploy](imc-deploy.md#deploy-presets-03248) |
 
 The marker filename is part of the contract: a modbundle writes `.modbundle.json`, and discovery
 treats it as the source of truth for the root/child split. See

@@ -1,9 +1,9 @@
 ---
 type: entity
 area: pack
-updated: 2026-12-24
-sources: [app-agents-md-2026-12-02, app-changelog-2026-12-02, 2026-12-06-todos-repackability, 2026-12-18-todos-ue4ss, 2026-12-23-todos-ue4ss-rework, 2026-12-24-user-distribution-pack-note]
-as-of: 0.2.237
+updated: 2027-01-02
+sources: [app-agents-md-2026-12-02, app-changelog-2026-12-02, 2026-12-06-todos-repackability, 2026-12-18-todos-ue4ss, 2026-12-23-todos-ue4ss-rework, 2026-12-24-user-distribution-pack-note, 2027-01-01-user-handler-modpak-rework]
+as-of: 0.3.248
 ---
 
 # Pack flow, naming, modbundles and extraction
@@ -19,10 +19,13 @@ Builds `repack_build/<buildName>/Icarus/Content/`, merges, packs via repak (prim
 
 `imc pack <mods> --type <none|minimal|exmod|mixed|patch|bundle>` is **not** a repack mode: it is a
 separate command that runs the same merge (`runPackFlow()` with `PackTarget = 'container'`) and
-serializes the finished tree into one of the eight containers (`.EXMODZ`/`.zip`/`.patch.zip`/
-`.bundle.zip`/`.MODPACKZ`/`.patch.7z`/`.MODPACK7z`/`.7z`, chosen by envelope-only `--container`;
-defaults `.EXMODZ`/`.MODPACKZ`/`.patch.zip`/`.bundle.zip`), stopping before the response file, the
-pak backend, the merged `.md` and `--deploy`. `--type bundle` is the exception to "same merge": it
+serializes the finished tree into one of the seven containers (`.EXMODZ`/`.zip`/`.patch.zip`/
+`.bundle.zip`/`.MODPACKZ`/`.patch.7z`/`.7z`, chosen by envelope-only `--container`;
+`.MODPACKZ` is **7z**; defaults `.EXMODZ`/`.MODPACKZ`/`.patch.zip`/`.bundle.zip`), stopping before
+the response file, the pak backend, the merged `.md` and `--deploy`. `.MODPACK7z` is removed; a
+legacy zip `.MODPACKZ` is sniffed by magic bytes, still read (unpacked as zip), and repack + deploy like 7z on a modpack trigger. The `.MODPAK7z`/`.MODPAKZ`
+handler archives are `imc deploy --preset pak7z|pakz` outputs (input-only for pack/unpack). Preferred
+distribution shape: distribution pack preference. `--type bundle` is the exception to "same merge": it
 skips the cross-mod merge and emits one numbered per-mod archive plus `ue4ss/Mods/<Name>/` folders
 and `.bundle.json`. No pak tool is required (the engine gate still runs), and the `--recoverable` mode
 names are reused as the type vocabulary but are never accepted as flags. Single-mod runs force the
@@ -152,6 +155,10 @@ The full design record (IMM ground truth, the 0.1.155 audit, decisions D1-D21 an
   spec + script). The recipe is build metadata — never payload, never copied next to the pak, never
   deployed, and always regenerated from the build's actual sources (an input's recipe is read as
   that pak's recipe, then discarded). It is written regardless of `pack_modmeta`.
+- **`pack` block**: `{base, version, week}` where `version` is the **real** merged spec version
+  (`packIdentity.version` - e.g. `1.0+2` after the pack bump - and `1.0` for a plain repack with no
+  pack identity), never a hardcoded `1.0`; `createdAt` is the manifest ISO stamp. The same values
+  feed the generated readme's `<modpack ... />` tag ([UE4SS assets](imc-ue4ss-assets.md#modpack-readme-tag)).
 - **UE4SS recipe key (0.2.206; canonical path 0.2.233)**: a container that carries
   `ue4ss/Mods/<Name>/` folders adds `ue4ss: [{name, kind}]` (and `core` with `--with-ue4ss`); a
   container without components keeps the recipe unchanged. Extraction canonicalizes these folders to

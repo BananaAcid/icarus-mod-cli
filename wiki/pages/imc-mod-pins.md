@@ -1,9 +1,9 @@
 ---
 type: entity
 area: mods
-updated: 2026-12-19
-sources: [app-agents-md-2026-12-02, app-changelog-2026-12-02, 2026-12-19-json-layout-spec, 2026-12-19-json-layout-spec-extension]
-as-of: 0.2.225
+updated: 2027-01-02
+sources: [app-agents-md-2026-12-02, app-changelog-2026-12-02, 2026-12-19-json-layout-spec, 2026-12-19-json-layout-spec-extension, 2027-01-01-user-handler-modpak-rework]
+as-of: 0.3.248
 ---
 
 # Pinning mods (update protection + download pins)
@@ -89,7 +89,7 @@ Resolution (`resolveGithubPinUrl` in `app/main.ts`, GitHub-only by design):
 
 - `@release:<tag>` → `GET /repos/<owner>/<repo>/releases/tags/<tag>`, then pick an asset:
   1. exact file-name match against the container the entry would have downloaded;
-  2. else the only archive-looking asset (any `ARCHIVE_KINDS` suffix: `.exmodz`/`.zip`/`.MODPACKZ`/`.patch.zip`/`.patch.7z`/`.MODPACK7z`/`.7z`/`.exmod`/`.pak`);
+  2. else the only archive-looking asset (any `ARCHIVE_KINDS` suffix: `.exmodz`/`.zip`/`.MODPACKZ`/`.MODPAK7z`/`.MODPAKZ`/`.patch.zip`/`.patch.7z`/`.7z`/`.exmod`/`.pak`);
   3. else the only asset at all.
   Ambiguity is an **error that lists the asset ids and names `@asset:<id>`** — never a silent first
   pick.

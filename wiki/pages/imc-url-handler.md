@@ -1,9 +1,9 @@
 ---
 type: entity
 area: setup
-updated: 2026-12-24
-sources: [app-changelog-2026-12-02, 2026-12-04-todo-download-nxm-nexus, 2026-12-04-todo-imc-handler, 2026-12-16-imc-url-operand, 2026-12-23-todos-ue4ss-rework]
-as-of: 0.2.233
+updated: 2027-01-02
+sources: [app-changelog-2026-12-02, 2026-12-04-todo-download-nxm-nexus, 2026-12-04-todo-imc-handler, 2026-12-16-imc-url-operand, 2026-12-23-todos-ue4ss-rework, 2027-01-01-user-handler-modpak-rework]
+as-of: 0.4.249
 ---
 
 # `imc://` / `nxm://` protocol handlers and merged-pack deploy prompt
@@ -12,8 +12,9 @@ as-of: 0.2.233
 runs `imc mods download "<uri>"`. `imc setup nxm-handler` is the **opt-in** equivalent for
 `nxm://` (NexusMods "Mod manager download" links); it is never installed by `setup all`. The same
 URI forms work manually. An operand is either one mod name or one `http(s)` URL. After a download
-that looks like a merged mod/modpack, an interactive terminal is asked whether to deploy it; an
-`imc://`/`nxm://`-launched run holds its console open and finishes with one blank line then a green
+that looks like a merged mod/modpack or carries a handler trigger (0.3.248: `modpack` or
+`.modpak7?z`), an interactive terminal is asked to deploy it to the detected game/gameserver target;
+an `imc://`/`nxm://`-launched run holds its console open and finishes with one blank line then a green
 success or red error line before exiting; a forwarded-only non-Icarus `nxm://` run instead shows only
 its `Forwarded to previous nxm:// handler: ...` line and auto-closes after a live
 `Closing in mm:ss...` countdown driven by config `nxm_forward_timeout` (default `"00:04"`).
@@ -21,11 +22,11 @@ its `Forwarded to previous nxm:// handler: ...` line and auto-closes after a liv
 - CLI targets: **`imc-handler`** (part of `setup all`) and **`nxm-handler`** (opt-in, never run by
   `setup all`). Forms: `imc setup imc-handler [--unregister] [--dry-run] [--json]` and
   `imc setup nxm-handler [<token>] [--unregister] [--dry-run] [--json]` (both `--json` forms stream
-  the setup `steps` document: `{"steps":[` rows + closing summary, abort triplet `error` on
+  the setup `steps` document: `{"steps":` rows + closing summary, abort triplet `error` on
   failure). User-facing text always
   says "the `imc://` protocol handler" / "the `nxm://` protocol handler" (`handler` alone is code
   jargon for a command/request function); the rejected alternative wordings are recorded in the
-  plan source.
+  [plan source.
 - Both schemes share one registration command: `<exe> [prefix] mods download "%1"` (a compiled
   binary is itself; a source checkout registers absolute `bun` + `imc.ts`).
 - ⚠️ `setup nxm-handler` is **opt-in** because registering `nxm://` makes imc the current user's
@@ -282,28 +283,97 @@ Windows/Linux parsers + quoting, Icarus-only guard, cache error keys + redaction
 detached-spawn smoke, download JSON/summary/exit/result-line flows); `tests/test_imc_handler.mjs`
 U8m-U8r + U9a-U9h (135 total).
 
-## Merged-pack detection and prompt
+## Handler triggers (0.3.248)
+
+Pure helpers in `app/platform/imc_handler.ts` classify each handler operand before it is parsed or
+downloaded:
+
+- **URI-end suffix**: `stripHandlerSuffix(raw)` removes one exact `[?#](modpack|modpak)$`
+  (case-insensitive) and returns `{operand, suffix, token}`. Any other query/fragment stays intact
+  (`https://h/a.zip?modpack=1` is not a trigger), and the stripped operand is what gets parsed and
+  downloaded (e.g. `imc://download/Some_Mod?modpack`, `imc://https://host/a.zip#modpak`).
+- **Priority** (`classifyHandlerOperand(raw)` → `{operand, trigger, reason, suffix}`):
+  1. explicit URI-end suffix: `?modpack`/`#modpack` → `modpack` (`URI suffix "<token>"`);
+     `?modpak`/`#modpak` → `modpak` (`URI suffix "<token>"`);
+  2. substring `modpack` anywhere in the stripped operand (case-insensitive) → `modpack`
+     (`URI contains "modpack"`);
+  3. extension `/\.modpak7?z/i` → `modpak` (`extension <match>`, e.g. `.MODPAK7z`/`.modpakz`);
+  4. otherwise `trigger: null` (ordinary download).
+  A suffix wins over the filename: `.../modpack-thing.MODPAK7z?modpak` is `modpak`,
+  `.../file.MODPAK7z?modpack` is `modpack`. `.MODPACKZ` by extension alone is not a trigger; the
+  normal filename signal (`modpack`) already classifies it as `modpack` unless a suffix overrides it.
+- Only a non-null trigger adds JSON row fields `handlerTrigger` (`"modpack"`/`"modpak"`),
+  `triggerReason` (the human reason above) and `deployRoute` (`"repack"` for every `modpack`
+  trigger - 7z or legacy zip `.MODPACKZ` - else `"deploy"`); `deploySuggested` is true for a trigger OR a
+  merged-pack signal. `trigger == null` keeps the row unchanged. Tests:
+  `test_imc_handler.mjs` U1r-U1ab / trigger cases.
+
+## Merged-pack detection and deploy prompt
 
 Two ORed signals, evaluated after a successful download:
 
 1. the filename contains `modpack` or `merged_mod` (also `merged mod`/`merged-mod`, case-insensitive);
-2. the archive (`.zip`/`.exmodz`/`.exmod`; a bare `.pak` has no listing) contains an entry matching
-   `Icarus/Content/Paks/mods/*Merged_Mod_P.pak` (`/` or `\`, any case). That is exactly the layout
-   `imc deploy --compress --with-path` produces (the old `--withpath` alias).
+2. the archive (zip/7z/json archive kinds, sniffed via `archiveFormatForPath`; a bare `.pak` has no
+   listing) contains an entry matching `Icarus/Content/Paks/mods/*Merged_Mod_P.pak` (`/` or `\`, any
+   case). That is exactly the layout `imc deploy --compress --with-path` produces (the old
+   `--withpath` alias).
 
-Interactive TTY only, showing the archive, the matched signal and the target folder:
+A download is offered when it has a merged-pack signal OR a handler trigger. The route is decided
+before the prompt:
+
+- **repack + deploy**: `trigger === 'modpack'` (any `.MODPACKZ`, 7z or legacy zip; `deployRouteForTrigger`
+  routes every modpack trigger here, and the archive sniff only decides how the initial unpack reads
+  it) → the archive is repacked via `runRepackCommand` (`modInputs` = downloaded archive,
+  `deploy:true`) and the resulting pak is deployed (`imc pack "<archive>" --deploy`). A legacy zip
+  `.MODPACKZ` follows this exact path.
+- **direct deploy**: everything else - `.MODPAK7z`/`.MODPAKZ` (`modpak` trigger) and ordinary
+  merged-looking archives without a trigger - goes through `runDeployCommand` (`imc deploy
+  "<archive>"`); containers that already hold a `.pak` deploy as-is (no merge/extract/repack).
+  Deploy only collects `.pak` files + UE4SS components, so a compressed deploy archive's basic
+  `IMC_Merged_Mod.EXMOD` entry is ignored and never copied into the target.
+- Both routes scope the deploy host/runtime to the chosen target: `gameModsDir`, `win64Dir`,
+  `ue4ssCfg` and `ue4ssRuntime` (`icarus_content_path`/`ue4ss_win64_dir`) are per target, so a
+  game vs gameserver install never shares the wrong core/paths. The repack route passes the target
+  through `RepackDeployTarget`; bundle inner builds never deploy.
+
+Targets come from `DownloadHost.discoverDeployCandidates()` (default fallback: the configured game
+mods dir). `main.ts` discovers: the configured content root (kind from `contentRootAppKind()` and
+mod path from config), `icarusLogInstalls()` client/server installs, and Linux/Wine/Proton installs
+from `discoverLinuxIcarusInstalls({ steamLibraries: findSteamLibraries() })`; first candidate per
+kind wins and each carries `modsDir`, `contentPath`, `win64Dir`.
+
+Interactive TTY only; the stdout notice is **bold green** (target/warnings yellow), blank lines
+above/below, color via the shared `isColorEnabled()` (piped/`--json` stay byte-identical):
 
 ```text
-Deploy it now? [y/N]
+Downloaded pack looks deployable: <archive>
+  trigger: <reason> -> repack + deploy | direct deploy
+  signal: <matched merged-pack signal>          (one line per signal)
+  compat week: w<n> (current?) / caution: ...   (when known)
+  target: <modsDir> (<kind>)                    (single target)
+  target (game): <modsDir>                      (both targets)
+  target (gameserver): <modsDir>
+
+Deploy it now to game or download [Y/d]                  (single target; "gameserver" when server)
+Deploy it now to Game/Server or download only [G/s/d]    (both targets)
 ```
 
-Default **No**. Yes runs the normal deploy path to the configured game mods dir; a confirmed deploy
-failure exits `3`. No/non-TTY prints `imc deploy "<archive>"`. `--json` never prompts; the per-name
-record and the summary carry `mergedPack`, `deploySignals`, `deploySuggested` (and `deployFailed` in
-the summary). The notice block is a **human result**, so it goes to stdout like the rest of the
-`mods download` report (stderr is painted red by Bun and reserved for negative outcomes). The
-notice is **bold green** and the question **yellow**, each with a blank line above and below; the
-color gate is the shared `isColorEnabled()`, so piped/`--json` runs stay byte-identical.
+- **Answer mapping** (`chooseDeployAnswer(key, candidates)`), single target: Enter/CR/LF,
+  `y`/`Y`, `g`/`G`, `s`/`S` → deploy; `d`/`D`, `n`/`N`, Esc/any other/null → download only.
+  Both targets: Enter, `g`/`G` → game; `s`/`S` → gameserver; everything else (including `y`/`Y` and
+  `d`/`n`/Esc/other) → download only. The answer key is not echoed; the run prints
+  `Not deployed. Deploy later with: <hint>` when declined. A confirmed deploy failure (either
+  route) sets the summary's `deployFailed` and exits `3`.
+- **Hints**: non-TTY prints `no terminal - not prompting. Deploy later with: <hint>`; an
+  unconfigured/missing target prints `game mods dir is not configured - deploy later with: <hint>`
+  (direct adds ` --target <folder>`). `<hint>` is `imc pack "<archive>" --deploy` on the repack
+  route, else `imc deploy "<archive>"`.
+- `--json` never prompts; the per-name record carries `mergedPack`, `deploySignals`,
+  `deploySuggested` and (with a trigger) `handlerTrigger`/`triggerReason`/`deployRoute`; the
+  summary carries `deployFailed`. Tests: `test_handler_deploy_prompt.mjs` (53: prompt text + answer
+  keys + `deployRouteForTrigger`), `test_imc_handler.mjs` (168: trigger/suffix classification +
+  detection), `probe_deploy` (105: presets/verbatim), `probe_pack_command_e2e` (156: incl. legacy
+  zip `.MODPACKZ` repack, V12z).
 
 ## Compatibility week (0.2.193)
 

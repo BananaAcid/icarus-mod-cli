@@ -1,9 +1,9 @@
 ---
 type: entity
 area: repos
-updated: 2026-12-19
-sources: [app-agents-md-2026-12-02, app-changelog-2026-12-02, 2026-12-04-todo-download-nxm-nexus, 2026-12-18-todos-ue4ss]
-as-of: 0.2.221
+updated: 2027-01-02
+sources: [app-agents-md-2026-12-02, app-changelog-2026-12-02, 2026-12-04-todo-download-nxm-nexus, 2026-12-18-todos-ue4ss, 2027-01-01-user-handler-modpak-rework]
+as-of: 0.3.248
 ---
 
 # Repo sources, parsers, and IMM merge options
@@ -81,11 +81,11 @@ reads it on EVERY access: no cache, no `.miss.json`, no network, so a convert/pa
 next `imc mods`.
 
 - One mod per `<name>/` folder that carries an `*.EXMOD`, a `mod.info` and/or a container from the
-  archive-kind table (`.EXMODZ`/`.zip`/`.patch.zip`/`.MODPACKZ`/`.patch.7z`/`.MODPACK7z`/`.7z`/
-  `.pak`; longest-suffix match so `.patch.zip` is not `.zip`). A folder with none of those is skipped,
-  and so are `_imc` and dot-folders. Loose container files directly in the folder are mods too (this
-  is what makes `packed_dir` searchable); each maps to its own `files` key (e.g. `patchzip`,
-  `patch7z`, `modpack7z`, `7z`) and stem.
+  archive-kind table (`.EXMODZ`/`.zip`/`.patch.zip`/`.MODPACKZ`/`.MODPAK7z`/`.MODPAKZ`/`.patch.7z`/
+  `.7z`/`.pak`; longest-suffix match so `.patch.zip` is not `.zip`). A folder with none of those is
+  skipped, and so are `_imc` and dot-folders. Loose container files directly in the folder are mods
+  too (this is what makes `packed_dir` searchable); each maps to its own `files` key (e.g.
+  `patchzip`, `patch7z`, `modpak7z`, `modpakz`, `modpackz`, `7z`) and stem.
 - Identity: EXMOD header first, then `mod.info`, then the folder/file stem. `files` values are
   `file://` URLs, so `mods download` COPIES them (the `copyLocalModFile` path) instead of fetching.
 - A missing folder (ENOENT) is an EMPTY repo - the shipped `<imc:converted>`/`<imc:packed>` entries
@@ -189,9 +189,10 @@ unconfigured source contributes none, so its stale cached ref disappears.
 
 ## `setup repos` output contract
 
-Line 1 is exactly `Setup repos sources:`, then one
-`<entry name> (<count>) <configured source> -> <snapshot>` line per ACTIVE entry in config order,
-then `Repos cache updated: <bool> => <...>/repos_cache.json` and `Total unique repos: <n>`.
+Line 1 is exactly `[Setup] [repos] sources:` (human mode; `--json` stderr keeps the raw
+`Setup repos sources:`), then one `[Setup] [repos] <entry name> (<count>) <configured source> ->
+<snapshot>` line per ACTIVE entry in config order, then `[Setup] [repos] Repos cache updated:
+<bool> => <...>/repos_cache.json` and `[Setup] [repos] Total unique repos: <n>`.
 
 **Failures are a report, never an abort.** The registry layer records the reason in
 `RegistryLoadResult.error` and never prints network errors itself; the command prints
@@ -332,8 +333,8 @@ separate map, EXMOD-as-the-repo-document.
   the document's own directory); any other non-empty value is a path relative to the document. Without
   a declared name the extension comes from the KEY via the archive-kind table (`exmod` → `.EXMOD`,
   `pak` → `.pak`, `exmodz` → `.EXMODZ`, `zip` → `.zip`, `patchzip` → `.patch.zip`, `modpackz` →
-  `.MODPACKZ`, `patch7z` → `.patch.7z`, `modpack7z` → `.MODPACK7z`, `7z` → `.7z`; unknown keys →
-  `.<sanitized-key>`).
+  `.MODPACKZ`, `modpak7z` → `.MODPAK7z`, `modpakz` → `.MODPAKZ`, `patch7z` → `.patch.7z`, `7z` →
+  `.7z`; unknown keys → `.<sanitized-key>`).
 - **Readme keys are metadata, never a mod file**: `resolveMirDoc` drops every key matching `/readme/i`
   from `files`, so `pickModFile` can never pick a readme as the download container.
 - **Nothing is materialized (v0.1.91)**: `resolveMirDoc()` keeps the declared name and strips
@@ -342,8 +343,8 @@ separate map, EXMOD-as-the-repo-document.
 - **Hard error**: a REMOTE document declaring `file://` references is rejected — a remote repo cannot
   point at local files.
 - **`.EXMOD` is a mod FILE now**: `pickModFile` keeps `exmod` behind all archive containers in the
-  current ladder (`exmodz > bundlezip > zip > modpackz > patchzip > patch7z > modpack7z > 7z > exmod >
-  pak > nexus > …`) because an archive beside it is always the richer choice. See
+  current ladder (`exmodz > bundlezip > zip > modpackz > patchzip > patch7z > 7z > exmod > pak >
+  nexus > …`) because an archive beside it is always the richer choice. See
   [mod resolution](imc-mod-resolution.md#pickmodfile-multi-file-mods).
 
 ## Source

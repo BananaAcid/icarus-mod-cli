@@ -1,9 +1,9 @@
 ---
 type: entity
 area: build
-updated: 2026-12-25
+updated: 2027-01-02
 sources: [app-agents-md-2026-12-02, app-changelog-2026-12-02]
-as-of: 0.3.242
+as-of: 0.4.249
 ---
 
 # Build, versioning and file discipline
@@ -14,12 +14,16 @@ as-of: 0.3.242
 exactly 1 on **every git commit that adds, reworks or removes a feature**, independently of the
 first two. It never decreases; `x.x` moves only by explicit decision.
 
-- **Current prefix is `0.3`** (user decision 2026-12-24; `0.2` from 2026-12-10, `0.1` from
-  2026-11-21). The project is pre-1.0 — do **not** "restore" a `1.0.x` prefix.
+- **Current prefix is `0.4`** (user decision 2027-01-02; `0.3` from 2026-12-24 to 2027-01-02,
+  `0.2` from 2026-12-10, `0.1` from 2026-11-21). The project is pre-1.0 — do **not** "restore" a
+  `1.0.x` prefix.
 - **Released builds**: `v0.1.60` (preview, 2026-11-21), `v0.1.100` (2026-11-30), `v0.2.191`
   (pre-release, 2026-12-16), `v0.2.199` (pre-release, 2026-12-16), `v0.2.231` (pre-release,
-  2026-12-20) and `v0.3.242` (pre-release, 2026-12-25; Windows x64 + Linux x64 and arm64 zips
-  since `v0.2.199`). Every other number, the `1.0.x` ones included, was unreleased development
+  2026-12-20), `v0.3.242` (pre-release, 2026-12-25), `v0.3.247` (pre-release, 2026-12-29) and
+  `v0.4.249` (pre-release, 2027-01-02;
+  Windows x64 + Linux x64 and arm64 zips since `v0.2.199`; plain `imc.exe`/`imc` inner payload
+  plus Windows/Linux-only `<zip stem>_setup.zip` variants since `v0.3.247`). Every other number,
+  the `1.0.x` ones included, was unreleased development
   state. Older notes that say "`v0.1.60` is the only release" predate `v0.1.100` - see
   imc-changelog (archive not published). All releases are pre-releases
   (`/releases/latest` 404s).
@@ -99,19 +103,35 @@ checkout, `imc.cmd` (`cmd.exe`) and `imc.ps1` (PowerShell) are development conve
   with `dns` kept. Quote the current build's own number.
 - **UPX is not an option**: `upx -9` shrank 82.3 MB → 33.6 MB but the result boots as bare `bun`,
   because Bun locates its embedded payload by file offset.
-- **`--release` names the output from `package.json` `releaseAssets`** — the same map `imc update`
-  downloads through, so a published asset can never drift from what the updater looks for.
+- **`--release` names the build from `package.json` `releaseAssets` and packages its release ZIPs** -
+  the same map `imc update` downloads through, so a published asset can never drift from what the
+  updater looks for. The output folder gets the dashed intermediate binary (`imc-windows-x64.exe`,
+  `imc-linux-x64`, ...) **and** the archive named from the same stem (`imc-windows-x64.zip`,
+  `imc-linux-x64.zip`, `imc-linux-arm64.zip`). Inside the ZIP the binary is the plain `binName`
+  from `package.json` (`imc.exe` on Windows, `imc` elsewhere) next to `LICENSE`,
+  `THIRD-PARTY-NOTICES.md` and `imc.v<version>.readme.md`; `builder/release_zip.mjs` writes Unix
+  create-system metadata with mode 0755 on the binary and 0644 on the docs. On Windows and Linux
+  the same run also writes `<zip stem>_setup.zip` (see the desktop setup variant below); the pure
+  naming/payload rules live in `builder/release_assets.mjs`. A missing required file fails the
+  build before compiling. `--name` overrides only the intermediate binary name - the ZIP names and
+  inner payload stay the contract. Without `--release` the dev default is `imc.exe` / `imc` and no
+  ZIP is written.
 
 ## Linux builds (`--linux`, Docker AOT)
 
 `bun run build:linux` (`node builder/build_bun.mjs --linux`) builds both Linux release assets,
-`imc-linux-x64` and `imc-linux-arm64`, with AOT + `trim.remove`; no target, image or docker flags
-are needed.
+`imc-linux-x64.zip` and `imc-linux-arm64.zip` (plus the intermediate `imc-linux-x64` /
+`imc-linux-arm64` binaries), with AOT + `trim.remove`; no target, image or docker flags are needed.
 
 - **One switch, two targets**: `--linux` re-enters the same script once per arch with
   `--target bun-linux-<arch> --release`. A plain `--target bun-linux-x64|arm64` (single arch) takes
   the same container path automatically; `--linux` refuses `--name` because two assets use their
-  release names. Without `--release` the Linux target name still defaults to its release asset name.
+  release names. Without `--release` the Linux target name still defaults to its release asset name
+  and no ZIP is written.
+- **ZIP packaging**: `--linux` children run with `--release`; on a foreign-arch container build the
+  outer run calls the packager after the inner binary returns, so `imc-linux-<arch>.zip` and
+  `imc-linux-<arch>_setup.zip` land in the output folder with payload `imc` (0755) plus the docs
+  and version readme (and `DO_SETUP` in the setup variant).
 - **Hardcoded container**: `oven/bun:canary-slim` on `--platform linux/amd64` (x64) or
   `linux/arm64`; the repo root is bind-mounted at `/src` and the build runs in `/src/app`. The
   stable `oven/bun:slim` tag is still Bun 1.4.5 (no AOT/trim), which is why the canary image
@@ -142,15 +162,25 @@ the attribution bundle.
   `cargo tree --manifest-path ref/uasset-wasm/Cargo.toml --target wasm32-unknown-unknown --edges normal`.
   Proc-macro/build-only crates are not linked into the wasm and are not listed.
 - **Release archive (binding)**: every GitHub release archive must contain the executable **and**
-  `LICENSE` **and** `THIRD-PARTY-NOTICES.md` in the same `.zip` - e.g. `imc-windows-x64.zip` holds
-  `imc-windows-x64.exe`, `LICENSE`, `THIRD-PARTY-NOTICES.md`. Never publish the bare executable
-  without them. A README mention without the license texts is not enough.
+  `LICENSE` **and** `THIRD-PARTY-NOTICES.md` in the same `.zip`. The ZIP keeps the dashed release
+  asset name (`imc-windows-x64.zip`, `imc-linux-x64.zip`, `imc-linux-arm64.zip`) while the binary
+  inside is the plain `binName` (`imc.exe` on Windows, `imc` on Linux, Unix mode 0755) - e.g.
+  `imc-windows-x64.zip` holds `imc.exe`, `LICENSE`, `THIRD-PARTY-NOTICES.md`. Never publish the
+  bare executable without them. A README mention without the license texts is not enough.
 - **Link it**: the repo README and the release readme link the notices file.
 - **Version readme in the archive (since v0.2.191)**: every release `.zip` also ships the
   version readme `imc.v<version>.readme.md` next to the executable, `LICENSE` and
   `THIRD-PARTY-NOTICES.md` (v0.1.100 shipped the exe alone). Since v0.2.199 the Linux archives
   (`imc-linux-x64.zip`, `imc-linux-arm64.zip`) follow the same layout, with a Unix 0755 mode on
-  the executable.
+  the executable; since 0.3.247 `build_bun.mjs --release` creates the ZIP automatically and
+  requires that version readme file (a missing file fails before compiling).
+- **Desktop setup variant**: `build_bun.mjs --release` also writes `<release ZIP stem>_setup.zip`
+  on Windows and Linux only (no macOS): `imc-windows-x64_setup.zip`, `imc-linux-x64_setup.zip`,
+  `imc-linux-arm64_setup.zip`. It ships the same archive content (plain `imc.exe` / `imc`, same
+  permissions, license files + version readme) plus a root `DO_SETUP` marker (mode 0644) next to
+  the binary for the bare-start first-run flow; its default content is `autocomplete` then `7zip`,
+  one step name per line. Normal release zips never contain `DO_SETUP`, and `imc update` skips any
+  `*_setup.zip` as a self-update asset. See [DO_SETUP start-up](imc-do-setup.md).
 - **Not covered**: tools `imc` downloads at runtime (`repak`, `UnrealPak`, 7-Zip) keep their own
   licenses; `zstd` is a local compile-only stub, so no zstd code ships. Bun's own bundled
   JavaScriptCore/WebKit (LGPL-2) notices are Bun's, linked from Bun's `LICENSE.md`.

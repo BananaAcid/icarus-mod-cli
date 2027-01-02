@@ -1,9 +1,9 @@
 ---
 type: entity
 area: pack
-updated: 2026-12-24
-sources: [app-agents-md-2026-12-02, app-changelog-2026-12-02, 2026-12-18-todos-ue4ss, 2026-12-19-json-layout-spec, 2026-12-19-json-layout-spec-extension, 2026-12-23-todos-ue4ss-rework]
-as-of: 0.2.237
+updated: 2027-01-02
+sources: [app-agents-md-2026-12-02, app-changelog-2026-12-02, 2026-12-18-todos-ue4ss, 2026-12-19-json-layout-spec, 2026-12-19-json-layout-spec-extension, 2026-12-23-todos-ue4ss-rework, 2027-01-01-user-handler-modpak-rework]
+as-of: 0.3.248
 ---
 
 # `imc pack` — container output (no `.pak`)
@@ -16,7 +16,7 @@ deploy, no merged `.md` sidecar and no pak-tool prerequisite apply.
 
 ```powershell
 imc pack <mod> [<mod> ...] [--preset <jkimm|cfimm|slimm|imcmm> | --type <none|minimal|exmod|mixed|patch|bundle>]
-        [--container <exmodz|zip|patchzip|bundlezip|modpackz|patch7z|modpack7z|7z>]
+        [--container <exmodz|zip|patchzip|bundlezip|modpackz|patch7z|7z>]
         [--with-path] [--with-ue4ss [<version>]]
         [--name <base>] [--id <id>] [--with-data] [--out <dir|file>] [--json]
         [--week [<n>]] [--modlist <file>] [-f <f> ...]
@@ -49,7 +49,7 @@ spelling out `--type`/`--container` (`PACK_PRESETS` in `app/commands/pack.ts`, `
 | `jkimm` | `exmod` | `exmod` | `exmodz` |
 | `cfimm` | `patch` | `patch` | `patchzip` |
 | `slimm` | `bundle` | `bundle` | `bundlezip` |
-| `imcmm` | `modpack` | `patch` | `modpack7z` |
+| `imcmm` | `modpack` | `patch` | `modpackz` (7z `.MODPACKZ`) |
 
 Names and aliases are trimmed and case-insensitive. **Explicit flags override the preset field by
 field**: the preset supplies the defaults, an explicit `--type` replaces only the type, an explicit
@@ -57,13 +57,14 @@ field**: the preset supplies the defaults, an explicit `--type` replaces only th
 `--preset imcmm --container zip` = `patch` + `zip`), then the invalid-token and `bundle` ↔
 `bundlezip` pairing checks run on the resolved selection. An unknown `--preset` value names the
 value and lists the canonical names plus `jkimm=exmod, cfimm=patch, slimm=bundle, imcmm=modpack` (exit `1`).
-`--preset` is only valid with `imc pack`; elsewhere it is refused like `--type`/`--container`.
-Without `--preset`, `--type` is still required (no auto mode).
+`--preset` is only valid with `imc pack` or `imc deploy` (deploy presets are different names); it
+is refused on every other surface like `--type`/`--container`. Without `--preset`, `--type` is
+still required (no auto mode).
 
 ## Containers (`--container`)
 
 `--container <token>` chooses only the **envelope**; `--type` still decides content and layout, and
-all eight tokens are valid with every `--type` **except** the `bundle` ↔ `bundlezip` pair, which are
+all seven tokens are valid with every `--type` **except** the `bundle` ↔ `bundlezip` pair, which are
 valid only together (e.g. `--type patch --container zip` writes the CF patch-set layout in a `.zip`).
 Detection is case-insensitive; output casing is exact.
 
@@ -73,14 +74,25 @@ Detection is case-insensitive; output casing is exact.
 | `zip` | `.zip` | zip |
 | `patchzip` | `.patch.zip` | zip |
 | `bundlezip` | `.bundle.zip` | zip |
-| `modpackz` | `.MODPACKZ` | zip |
+| `modpackz` | `.MODPACKZ` | **7z** |
 | `patch7z` | `.patch.7z` | 7z |
-| `modpack7z` | `.MODPACK7z` | 7z |
 | `7z` | `.7z` | 7z |
 
 Defaults: `exmod` → `exmodz`; `patch` → `patchzip`; `none`/`minimal`/`mixed` → `modpackz`;
 `bundle` → `bundlezip`. Cross-flag refusals: `--type bundle requires --container bundlezip` and
 `--container bundlezip requires --type bundle`.
+
+- **`.MODPACKZ` is the only modpack container and is 7z**; `.MODPACK7z` / `modpack7z` is removed
+  entirely (stale refs/tokens are ignored/rejected; there is no alias).
+- **Legacy zip `.MODPACKZ`**: a zip archive named `.MODPACKZ` is still read (unpacked as zip) by
+  magic-byte sniffing (`archiveFormatForPath`/`sniffArchiveFormat` in `archive_backend.ts`), never
+  by extension alone, and follows the same repack + deploy route as a 7z `.MODPACKZ` on a handler
+  modpack trigger.
+- **Input-only handler archives**: `modpak7z`/`.MODPAK7z` (7z) and `modpakz`/`.MODPAKZ` (zip) are
+  `imc deploy --preset pak7z|pakz` outputs (small handler-deployable archives: `.pak` +
+  `ue4ss/` + readme; see [deploy](imc-deploy.md#deploy-presets-03248)). They are valid archive
+  surfaces (unpack/extract/repack input, `modinfo.json` `files` keys, `lrp` indexing) but are
+  **not** `imc pack --container` tokens.
 
 ## UE4SS components and bundles (0.2.206; `ue4ss/Mods/<Name>` 0.2.233)
 
@@ -109,8 +121,11 @@ content warn once suggesting `.MODPACKZ`.
   repack carries it idempotently. Only the verified official release is injected (never loader files
   from inputs).
 - **Readme notice (D-I/Q6)**: readmes IMC generates carry the bold ⚠️ UE4SS line with the core
-  version; `.modpack*` containers are exempt, EXMODZ carries no content-root `readme.txt`. Full
-  rules, manifest schema and JSON shapes: [UE4SS assets](imc-ue4ss-assets.md).
+  version (explicit → container `core.version` → config pin → installed managed core → `latest`);
+  `.modpack*` containers are exempt, EXMODZ carries no content-root `readme.txt`. 2+ mod generated
+  readmes also end with the raw `<modpack ... />` tag unless config `add_modpack_tag` is `false`;
+  `.modpack.json` `pack.version` is the real merged spec version (e.g. `1.0+2`). Full rules,
+  manifest schema and JSON shapes: [UE4SS assets](imc-ue4ss-assets.md).
 With the default `archive_backend="wasm"` (0.2.233), 7z containers try installed
 7-Zip first and fall back to the embedded 7z wasm module when it is missing or fails; ZIP-shaped
 containers use `Bun.Archive`, so no 7-Zip install is required. With `archive_backend="native"`, 7z write/read
@@ -250,19 +265,22 @@ The repack `pak` document is never emitted on this path.
 ## Archive-kind table and archive surfaces
 
 `app/mods/mod_files.ts` holds the ONE archive-kind table (`ArchiveKind {token, suffix, format}`):
-`PACK_CONTAINER_KINDS` (the eight pack containers, `bundlezip`/`.bundle.zip` after `patchzip` and
-before `modpackz`) plus input-only `pak`/`.pak` and `exmod`/`.EXMOD` make `ARCHIVE_KINDS`.
+`PACK_CONTAINER_KINDS` (the seven pack containers, `bundlezip`/`.bundle.zip` after `patchzip` and
+before `modpackz`, `modpackz` 7z) plus input-only `pak`/`.pak`, `exmod`/`.EXMOD`, `modpak7z`/
+`.MODPAK7z` and `modpakz`/`.MODPAKZ` make `ARCHIVE_KINDS`.
 `archiveKindForPath()` does case-insensitive **longest-suffix** matching (so `.bundle.zip` is not
 `.zip`, `.patch.zip` is not `.zip` and `.patch.7z` is not `.7z`); `stripArchiveSuffix()` removes the
 longest recognized suffix; `isArchiveFileName()` tests membership. Everything derives from this
 table: `ARCHIVE_PROBE_EXTS`, `ARCHIVE_SUFFIX_RE`, the `pickModFile()` key ladder
-(`exmodz > bundlezip > zip > modpackz > patchzip > patch7z > modpack7z > 7z > exmod > pak > nexus >
+(`exmodz > bundlezip > zip > modpackz > patchzip > patch7z > 7z > exmod > pak > nexus >
 any other archive-looking key > legacy flat file`), `mirPayloadExt()`, `lrp` folder/file scanning, operand
 id/base-name stripping, download URL kind detection, verification (`PK` for zip, `37 7A BC AF 27 1C`
 for 7z), extraction routing, embedded-archive discovery, pin candidates, merged-download detection,
 the GitHub release asset filter, deploy archive probing, dependency/mod match stripping and the help
 `<mod>` variations. `imc unpack`, `imc mods extract` and a repack (the file itself, or its unpacked
-tree) all work for every container.
+tree) all work for every container. A `.MODPACKZ`/`.MODPAK7z` archive whose bytes are actually ZIP
+is sniffed and read as zip (legacy `.MODPACKZ` compatibility; the sniff only picks the unpack, and a
+handler modpack trigger repacks + deploys legacy zip `.MODPACKZ` like 7z).
 
 `writeArchiveStaged()` (`app/platform/archive_backend.ts`) is the CFG-aware writer used by pack
 containers and deploy: on `wasm` it tries installed 7-Zip first for 7z with the embedded wasm module
@@ -319,16 +337,19 @@ fallback.
   (incl. `bundlezip`, `--type bundle` defaults/refusals, root `ue4ss/` entries, recipe `ue4ss` and
   `conflicts`), `--out` naming + mismatch warning, archive-kind helpers, `mirPayloadExt`/`resolveMirDoc`
   keys, 7z/zip verification magic, `planExmodDeltas` (converted / unchanged / refused), `--preset`
-  table/alias parsing, `resolvePackSelection()` overrides and preset grammar refusals (230).
+  table/alias parsing, `resolvePackSelection()` overrides and preset grammar refusals, input-only
+  `modpak7z`/`modpakz` keys, legacy zip `.MODPACKZ` sniffing (234).
 - `tests/test_pick_mod_file.mjs` — the `pickModFile()` key ladder.
 - `tests/test_ue4ss_units.mjs` (52) and `tests/probe_ue4ss_pack_e2e.mjs` (125) — UE4SS components,
   bundles, extraction normalization, repack side carry and deploy; see
   [UE4SS assets](imc-ue4ss-assets.md#code-map-and-tests).
 - `tests/probe_pack_command_e2e.mjs` — every type, `--with-data`, `none` refusals, `--name` +
   placeholders, `--out` dir/file matrix (trailing separator, dotless append, wrong-ext warning),
-  grammar/`--container` refusals, all seven container envelopes (suffix, `containerType`/`ext`,
-  magic bytes, 7z unpack, type/container crossing), `.MODPACKZ` unpack→repack, merged `exmod` deltas,
-  `--preset` end-to-end (all four presets + aliases/case, field-wise flag overrides, preset refusals).
+  grammar/`--container` refusals, all container envelopes (suffix, `containerType`/`ext`,
+  magic bytes, 7z unpack, type/container crossing), `.MODPACKZ` (7z) unpack→repack, legacy zip
+  `.MODPACKZ` (zip bytes under the name) sniff + repack to a pak (V12z), merged `exmod` deltas,
+  `--preset` end-to-end (all four presets + aliases/case, field-wise flag overrides, preset
+  refusals; `modpack7z` gone; 156 checks).
 - `tests/test_zip_backends.mjs` V20/V21/V22 (51 checks) - `.MODPACKZ` write/re-extract, `only7z` chain,
   `-t7z` writer, `backend`/`durationMs` timing text/report vectors and `backendOutputLabel` canonical
   backend labels; `tests/test_repo_parsers.mjs` L-series - `lrp` new container keys; `tests/test_mcp_server.mjs`
