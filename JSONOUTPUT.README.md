@@ -294,7 +294,11 @@ failed, `2` partial (`3` when a requested post-download deploy failed).
 ```
 
 Row fields: `ok`, `error`, `name`, `archive`, `version`, `author`, `week`, `repo`, `mergedPack`,
-`deploySignals`, `deploySuggested`; optional `browserOpened`, `fileId`. Failure rows carry
+`deploySignals`, `deploySuggested`; optional `browserOpened`, `fileId`, and for a handler trigger
+(`?modpack`/`#modpack`/`?modpak`/`#modpak` suffix, a `modpack` URI substring, or a `.modpak7?z`
+extension) `handlerTrigger` (`"modpack"` | `"modpak"`), `triggerReason` (human text), and
+`deployRoute` (`"repack"` for every modpack trigger - 7z or legacy zip `.MODPACKZ` - else `"deploy"`). A handler
+trigger sets `deploySuggested: true` even when `mergedPack` is false. Failure rows carry
 `archive: null` and a key (`MOD_NOT_FOUND`, `NEXUS_NEEDS_FLAG`, `DOWNLOAD_FAILED`, …). A forwarded
 foreign `nxm://` success carries only `ok`, `error: null`, `name`, `archive: null`, `forwarded: true`
 (no `version`/`author`/`week`/`repo` keys).
@@ -437,10 +441,21 @@ attempt). Exit `0` all uploads ok, `1` nothing deployed, `2` partial.
 Row fields: `ok`, `error` (`null` or `["error","DEPLOY_UPLOAD_FAILED",msg]`), `name` (artifact
 basename), `mod`, `origin`, `artifact` (basename), `readme`, `compressed` (`"7z"` | `"zip"` |
 `null`), `backend`/`durationMs` (compression backend + time when `compressed` is set, else `null`),
-`target`.
+`target`. With `--preset pak7z`/`pakz`/`exmodz` the compressed artifact basename keeps the fixed
+`.MODPAK7z` / `.MODPAKZ` / `.EXMODZ` suffix regardless of an explicit `--compress` override (which
+only changes the writer format reported in `compressed`). Every compressed deploy archive also
+contains a basic `.EXMOD` (`IMC_Merged_Mod.EXMOD`; title `IMC Merged Mod`, `Rows` with only
+`EndOfMod`, id `<owner>/<fileName>`; `--name` overrides the identity base, e.g. `w265.EXMOD`;
+author/version/week come from the artifact sidecar when present, else `icarus-mod-cli` / `1.0` /
+`w<week>`), flat at the archive root except `--preset exmodz` with `--with-path`, where it nests
+beside the pak/readme. Direct archive deploy (handler path) ignores `.EXMOD` entries.
 
 Summary: `ok` (`attempts > 0 && successes === attempts && modErrors.length === 0`), `error`
-(`null`), `withPath`, `withUe4ss` (requested `--with-ue4ss` operand or `null`), `name`, `verbatim`
+(`null`), `withPath` (false for a modpak preset even when `--with-path` was passed; `exmodz` keeps
+`--with-path`), optional
+`preset` (`"pak"` | `"7z"` | `"zip"` | `"pak7z"` | `"pakz"` | `"exmodz"`, present only when `--preset` was
+given; invalid values abort with exit `1` naming the allowed values), `withUe4ss` (requested
+`--with-ue4ss` operand or `null`), `name`, `verbatim`
 (`true` when `--verbatim` was given: the rows carry `origin: "verbatim"`, the uploaded name is the
 packed file's own basename or the `--name <base>` rename with its extension kept, and the paired
 readme is `<uploaded name>.md` or the `--readme` template, which only names an existing readme and

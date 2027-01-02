@@ -346,7 +346,7 @@ folder resolves.
 | **mergepack** | the single `.pak` produced after several mods were merged against game data |
 | **EXMOD** | a JSON mod specification (rows and fields to change) |
 | **EXMODZ** | a ZIP containing `Extracted Mods/<Name>.EXMOD` |
-| **MODPACKZ** | a ZIP mod container (`imc pack --type mixed|minimal|none`): payload + recipe/rebuild sources |
+| **MODPACKZ** | a 7z mod container (`imc pack --type mixed|minimal|none`): payload + recipe/rebuild sources (legacy zip `.MODPACKZ` files are still read - unpacked as zip - by magic-byte sniffing and repack + deploy like a 7z `.MODPACKZ`) |
 | **`.pak`** | an Unreal pak; for a mod, its payload is the changed files |
 | **`.patch`** | a CrystalFerrai-style patch document (small, base-relative) |
 | **`modinfo.json`** | a repository index describing many mods and their download files |
@@ -367,9 +367,10 @@ result "the merged pak" and the download "the mod archive".
 | --- | --- | --- |
 | `<Name>.EXMOD` | JSON mod specification | data-only; the most update-friendly format |
 | `<Name>.EXMODZ` | ZIP with `Extracted Mods/<Name>.EXMOD` | the usual published data mod |
-| `<Name>.MODPACKZ` | ZIP mod container written by `imc pack` | payload + `.modpack.json` recipe (`mixed`: `_imc/` rebuild sources) |
+| `<Name>.MODPACKZ` | **7z** mod container written by `imc pack` (legacy zip `.MODPACKZ` still read as zip and repacked + deployed like 7z on a modpack trigger) | payload + `.modpack.json` recipe (`mixed`: `_imc/` rebuild sources) |
+| `<Name>.MODPAK7z` / `<Name>.MODPAKZ` / `<Name>.EXMODZ` (deploy) | small handler-deployable archives built by `imc deploy --preset pak7z` (7z) / `--preset pakz` (zip) / `--preset exmodz` (zip; keeps `--with-path`) | `.pak` + `ue4ss/` components (if any) + readme at the archive root, plus a basic `IMC_Merged_Mod.EXMOD` in every compressed deploy archive (nested only for `exmodz` + `--with-path`); input-only (unpacked/deployed by imc, not packed by `imc pack`) |
 | `<Name>.patch.zip` | CrystalFerrai patch set written by `imc pack --type patch` | `mod.info` + `*.patch` + info-only `.EXMOD` |
-| `<Name>.patch.7z` / `.MODPACK7z` / `.7z` | 7z envelopes written by `imc pack --container ...` | same content/layout as their `--type`; native 7-Zip first with the embedded 7z wasm fallback (`archive_backend="native"` needs 7-Zip, `imc setup 7zip`) |
+| `<Name>.patch.7z` / `.7z` | 7z envelopes written by `imc pack --container ...` | same content/layout as their `--type`; native 7-Zip first with the embedded 7z wasm fallback (`archive_backend="native"` needs 7-Zip, `imc setup 7zip`) |
 | `<Name>.pak` | cooked Unreal pak | may contain data JSON and/or cooked assets |
 | `<Name>.zip` | generic archive | may be a mod, a bundle, or a pak wrapper |
 | a folder | an already extracted mod | useful while authoring or testing |
@@ -555,7 +556,7 @@ imc mods extract "D:\mods\MyOwnMod.zip" --out D:\work\extracted
 imc mods extract                      # no names: list extracted mods
 ```
 
-Extraction is the mod-manager way: `.EXMODZ`, `.MODPACKZ`, `.bundle.zip`, `.pak`, bundles and
+Extraction is the mod-manager way: `.EXMODZ`, `.MODPACKZ` (7z or legacy zip), `.MODPAK7z`, `.MODPAKZ`, `.bundle.zip`, `.pak`, bundles and
 folders are turned into a mod folder under `extracted_dir`. A pack input is resolved **extracted
 first, then downloads**, so after extraction the name alone is enough. UE4SS component folders
 (`UE4SS Mods\<Name>\`, `<...>\ue4ss\Mods\<Name>\`, legacy `<...>\ue4ss\<Name>\`, or a bundle-root
@@ -974,21 +975,40 @@ imc deploy Alpha --with-ue4ss                     # game target: auto-install/up
 imc deploy Alpha --target D:\backup --compress zip --with-ue4ss 4.0.0   # archive with the verified core
 imc deploy --compress 7z --readme-detailed      # detailed readme embedded in the archive
 imc deploy Alpha --target D:\backup --readme-detailed   # detailed readme as Alpha_P.pak.readme.md
-imc deploy "D:\dist\Icarus server modpack - w264.MODPACK7z" --verbatim --target D:\web --readme "<name>.md"
+imc deploy --preset pak7z --name "Icarus server modpack - w<week>" --readme "<name>.md" --target D:\web  # small .MODPAK7z (7z: .pak + ue4ss/ + readme) + .md
+imc deploy --preset pakz --name "Mod" --target D:\web        # zip variant .MODPAKZ
+imc deploy Alpha --preset zip --target D:\backup             # compress zip (keeps .zip)
+imc deploy Alpha --preset exmodz --target D:\backup          # zip archive named .EXMODZ (keeps --with-path)
+imc deploy "D:\dist\Icarus server modpack - w264.MODPACKZ" --verbatim --target D:\web --readme "<name>.md"
 ```
 
+**Deploy presets** (`--preset <pak|7z|zip|pak7z|pakz|exmodz>`, case-insensitive): `pak` = the default
+deploy behavior; `7z`/`zip` = compress keeping `.7z`/`.zip`; `pak7z` = 7z compression with the
+extension `.MODPAK7z`; `pakz` = zip compression with `.MODPAKZ` (exact case); `exmodz` = zip
+compression with `.EXMODZ` (keeps `--with-path`). The modpak presets build the small
+handler-deployable archive: the `.pak`(s), the carried `ue4ss/` component folders (if any) and the
+readme, at the archive root - they **ignore `--with-path`** (a notice is printed when it was
+passed). **Every compressed deploy archive also carries a basic `.EXMOD`** (`IMC_Merged_Mod.EXMOD`,
+title `IMC Merged Mod`, rows `EndOfMod`; `--name` overrides the identity base, e.g. `w265`;
+sidecar author/version/week when present else `icarus-mod-cli`/`1.0`/`w<week>`): flat at the
+archive root, except `exmodz` with `--with-path` where it nests beside the pak/readme; direct
+archive deploy ignores `.EXMOD` entries. A preset is only a default: an explicit `--compress`
+overrides its compression format while the modpak/exmodz suffix stays (`--preset pak7z --compress
+zip` = zip bytes named `.MODPAK7z`; `--preset exmodz --compress 7z` = 7z bytes named `.EXMODZ`). An
+invalid preset exits `1`; `--preset` is valid only with `imc pack` or `imc deploy`.
+
 `--verbatim` (deploy only) uploads **one already packed mod file** byte-for-byte - e.g. the built
-`Icarus server modpack - w264.MODPACK7z` container - with no unpacking, extraction, repacking or
+`Icarus server modpack - w264.MODPACKZ` container - with no unpacking, extraction, repacking or
 compression. It needs exactly one direct regular-file operand (no last-repacked fallback, no folder
-or multiple operands) and refuses `--compress`, `--with-path`/`--withpath`, `--with-ue4ss` and
+or multiple operands) and refuses `--preset`, `--compress`, `--with-path`/`--withpath`, `--with-ue4ss` and
 `--readme-detailed`. Without `--name` the upload keeps the file's basename; `--name <base>` renames
 it (the packed file's own extension is kept, and a default paired readme follows as
 `<uploaded>.md`). A readme beside the file (`<file>.md`, `<file>.readme.md`, then
 `<file base>.readme.md`/`<file base>.md`/`.txt` and the folder `readme.md` fallback) uploads as
 `<uploaded>.md` by default, or `--readme "<template>"` names it (e.g. `--readme "<name>.md"` ->
-`Icarus server modpack - w264.MODPACK7z.md`). `--readme` only names an already paired readme - it
+`Icarus server modpack - w264.MODPACKZ.md`). `--readme` only names an already paired readme - it
 never generates one - and a missing readme with `--readme` is an error. Use
-`imc pack --type mixed --container modpack7z` to build the container.
+`imc pack --type mixed` (or `--preset imcmm`) to build the `.MODPACKZ` container (7z).
 
 `imc deploy` never repacks. It resolves a `.pak` (when the mod has one) plus its UE4SS component
 folders per mod (typed path → repacked + side components → extracted → downloads → online), so a
@@ -1089,7 +1109,7 @@ imc pack MkHatersBags --type bundle            # MkHatersBags.bundle.zip (compon
 imc pack Alpha --preset jkimm                  # Alpha.EXMODZ (JimiK Icarus Mod Manager)
 imc pack Alpha Beta --preset cfimm             # IMC_Merged_Mod.patch.zip (CrystalFerrai Icarus Mod Manager)
 imc pack MkHatersBags --preset slimm           # MkHatersBags.bundle.zip (Starlink Icarus Mod Manager)
-imc pack Alpha --preset imcmm                  # Alpha.MODPACK7z (IMC Mod CLI Mod Manager; 7-Zip first, embedded 7z wasm fallback)
+imc pack Alpha --preset imcmm                  # Alpha.MODPACKZ (IMC Mod CLI Mod Manager; 7z: 7-Zip first, embedded 7z wasm fallback)
 ```
 
 `imc pack` runs the same merge as a repack and serializes the result; it needs no pak tool and never
@@ -1145,27 +1165,29 @@ Rules worth knowing:
 - **⚠️ UE4SS notice**: the merged build's in-pak `readme.txt` and the merge-order `.md` carry the
   bold `**⚠️ UE4SS is required — current UE4SS core version: <v>.**` line right below the header
   (version = `--with-ue4ss` → container `core.version` → config pin → installed managed core →
-  `latest`), except `.modpack*` containers (`.MODPACKZ`/`.MODPACK7z`), which stay exempt. EXMODZ
+  `latest`), except `.modpack*` containers (`.MODPACKZ`), which stay exempt. EXMODZ
   containers have no content-root `readme.txt`. `.modpack.json` `pack.version` records the real
   merged spec version (e.g. `1.0+2`), not a hardcoded `1.0`; 2+ mod generated readmes end with the
   raw `<modpack ... />` tag after three newlines (config `add_modpack_tag: false` omits the tag).
 - **`--preset <name>`** expands to a mod-manager format: `jkimm` (alias `exmod`) → `exmod` +
   `exmodz`; `cfimm` (alias `patch`) → `patch` + `patchzip`; `slimm` (alias `bundle`) → `bundle` + `bundlezip`;
-  `imcmm` (alias `modpack`) → `patch` + `modpack7z`. Names/aliases are case-insensitive. Flags
-  override the preset: `--type` replaces only the type, `--container` only the envelope (e.g.
-  `--preset jkimm --type mixed` = `mixed` + `exmodz`), then the usual invalid-token and `bundle` ↔
-  `bundlezip` checks apply. `--preset` is refused outside `imc pack` (exit `1`).
+  `imcmm` (alias `modpack`) → `patch` + `modpackz` (a 7z `.MODPACKZ`). Names/aliases are
+  case-insensitive. Flags override the preset: `--type` replaces only the type, `--container` only
+  the envelope (e.g. `--preset jkimm --type mixed` = `mixed` + `exmodz`), then the usual
+  invalid-token and `bundle` ↔ `bundlezip` checks apply. `--preset` is refused outside `imc pack`
+  and `imc deploy` (exit `1`).
 - `--name` renames the container and the inner identity (payload root, `Extracted Mods/<name>.EXMOD`,
   `mod.info`, recipe base); `<week>`/`<version>` work. `--id` sets the owner-qualified `id`
   independently of `--name` (see 7.10).
-- **`--container <exmodz|zip|patchzip|bundlezip|modpackz|patch7z|modpack7z|7z>`** picks only the
+- **`--container <exmodz|zip|patchzip|bundlezip|modpackz|patch7z|7z>`** picks only the
   envelope; `--type` still decides the content/layout, and every token works with every normal
   type (`bundle` ↔ `bundlezip` only). Defaults are `exmod` → `.EXMODZ`, `patch` → `.patch.zip`,
-  `none`/`minimal`/`mixed` → `.MODPACKZ`, `bundle` → `.bundle.zip`. The 7z envelopes
-  (`.patch.7z`, `.MODPACK7z`, `.7z`) try installed 7-Zip first with the embedded 7z wasm fallback;
+  `none`/`minimal`/`mixed` → `.MODPACKZ` (7z), `bundle` → `.bundle.zip`. The 7z envelopes
+  (`.MODPACKZ`, `.patch.7z`, `.7z`) try installed 7-Zip first with the embedded 7z wasm fallback;
   with `archive_backend="native"` they need 7-Zip (`imc setup 7zip`) and exit `3` without it - never
-  a silent zip fallback. The same tokens are valid `modinfo.json` `files` keys, including `mir`
-  inline payloads and `lrp` folder scanning.
+  a silent zip fallback. `modpack7z`/`.MODPACK7z` is removed. The same tokens are valid
+  `modinfo.json` `files` keys (plus the input-only `modpak7z`/`modpakz` for the handler archives),
+  including `mir` inline payloads and `lrp` folder scanning.
 - **`--out`**: a trailing `\` or `/` is a directory (created if missing) and gets
   `<name><container-ext>`. Anything else is a file kept verbatim; the container extension is appended
   only when its basename has no extension (trailing dots stripped). An explicit extension that
@@ -1174,10 +1196,12 @@ Rules worth knowing:
 - `--recoverable`, `--recover-data-only`, `--deploy`, `--data` and the deploy-only flags (`--target`,
   `--compress`, `--readme`, `--secure`) are refused
   (exit `1`) — `pack` has its own mode and no deploy step.
-- Zip envelopes (`.MODPACKZ`/`.EXMODZ`/`.zip`/`.patch.zip`) are ordinary zip archives; 7z envelopes
-  try native 7-Zip first with the embedded 7z wasm fallback and use 7-Zip only with
-  `archive_backend="native"`. `imc unpack`, `imc mods extract`, name resolution and repacking work for every kind
-  (a missing 7-Zip in native mode errors naming `imc setup 7zip`).
+- Zip envelopes (`.EXMODZ`/`.zip`/`.patch.zip`) are ordinary zip archives; 7z envelopes (`.MODPACKZ`,
+  `.patch.7z`, `.7z`) try native 7-Zip first with the embedded 7z wasm fallback and use 7-Zip only
+  with `archive_backend="native"`. A legacy zip `.MODPACKZ` is sniffed by magic bytes, still read
+  as zip, and repacked + deployed like a 7z `.MODPACKZ` on a handler modpack trigger. `imc unpack`, `imc mods extract`, name resolution and repacking work for every kind
+  (including the input-only `.MODPAK7z`/`.MODPAKZ` handler archives; a missing 7-Zip in native mode
+  errors naming `imc setup 7zip`).
 - `--json`: streamed `mods` document with one object row per input mod in final merge order
   `{ok, error, name, dir, originInput, sourcePakPath?}` (same shape as repack rows), closing
   `ok`/`error` and nested
@@ -1684,11 +1708,19 @@ after config `nxm_forward_timeout` (`"mm:ss"`, default `"00:04"`) with a `Closin
 countdown instead of waiting for a keypress.
 
 If a downloaded file looks like a **modpack / merged mod** (its name contains `modpack` or
-`merged_mod`, or the archive carries `Icarus/Content/Paks/mods/*Merged_Mod_P.pak`), an interactive
-terminal asks `Deploy it now? [y/N]` — default **No**. Non-TTY runs never prompt; they print the
-exact `imc deploy "<archive>"` line. Saying yes runs deploy to the configured game mods dir; a
-failed confirmed deploy exits `3`. A ready-made merged pack needs no merge - the deploy offer
-unpacks and copies its `.pak` as-is.
+`merged_mod`, or the archive carries `Icarus/Content/Paks/mods/*Merged_Mod_P.pak`), or the operand
+carries a handler trigger, an interactive terminal offers a deploy. **Handler triggers**:
+an URI containing `modpack` (case-insensitive) or an URI-end suffix `?modpack`/`#modpack` selects
+modpack handling - a `.MODPACKZ` is **repacked and deployed** (`imc pack "<archive>" --deploy`),
+whether it is 7z or a legacy zip (the magic-byte sniff only picks the initial unpack); an URI-end
+`?modpak`/`#modpak` suffix or a `.modpak7z`/`.modpakz` extension deploys **directly**
+(`imc deploy "<archive>"`). Recognized suffixes are stripped before downloading. **Prompt**: with one target: `Deploy it now to
+<game|gameserver> or download [Y/d]` (Enter/Yes -> deploy); with both game and gameserver targets:
+`Deploy it now to Game/Server or download only [G/s/d]` (`G`/Enter -> game, `s` -> gameserver,
+`d` -> download only). Non-TTY and `--json` runs never prompt; they print the exact
+`imc pack "<archive>" --deploy` (repack route) or `imc deploy "<archive>"` line. A failed confirmed
+deploy exits `3`. A ready-made merged pack needs no merge - the deploy offer unpacks and copies its
+`.pak` as-is.
 
 When the archive **name** declares a compatibility week (`Icarus server modpack - w262.7z`,
 `Name_w260_P.pak`), the notice also prints `compat week: w<n>` and, if that is not the current game
@@ -1772,7 +1804,7 @@ network):
 ```
 
 - Every `<name>/` folder that carries an `*.EXMOD`, a `mod.info` and/or a container
-  (`.EXMODZ`/`.MODPACKZ`/`.zip`/`.pak`) becomes one mod. A folder without any of those is skipped,
+  (`.EXMODZ`/`.MODPACKZ`/`.zip`/`.pak`, plus `.MODPAK7z`/`.MODPAKZ`) becomes one mod. A folder without any of those is skipped,
   and so are `_imc` and dot-folders.
 - Loose container files directly in the folder become mods too, which makes `packed/` searchable.
 - Identity comes from the EXMOD header first, then `mod.info`, then the folder/file stem.
@@ -2106,7 +2138,7 @@ change. Do not let it guess a game-data path or a table field; both are verifiab
 | **deploy** | copy the built pak into the game's mods folder |
 | **EXMOD** | JSON mod specification |
 | **EXMODZ** | ZIP containing one EXMOD |
-| **MODPACKZ** | ZIP mod container from `imc pack` (payload + recipe/rebuild sources) |
+| **MODPACKZ** | 7z mod container from `imc pack` (payload + recipe/rebuild sources) |
 | **mergepack** | the single pak produced from several merged mods |
 | **modbundle** | an archive containing several mods |
 | **modinfo.json** | a repository's index of mods and download URLs |

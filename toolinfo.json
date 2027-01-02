@@ -3,13 +3,13 @@
     {
       "name": "Icarus Mod CLI (IMC)",
       "author": "BananaAcid",
-      "version": "0.3.247",
+      "version": "0.4.249",
       "compatibility": "all",
-      "description": "Terminal-only Icarus mod manager and repacker for the weekly content updates (desktop and dedicated server). Merges .EXMOD/.EXMODZ, .pak, laanp Script and CrystalFerrai patch mods into one IMM-compatible pak (or mod-manager presets and Starlink-compatible mod bundles), carries UE4SS mod components, converts whole-file mods, packs zip/7z containers, deploys locally or remotely (rclone-first uploads, including already packed files via --verbatim), manages the UE4SS 4.0.0 core, installs shell completions, exposes an MCP server, searches and downloads mods from the same repositories as IMM plus NexusMods (including browser-assisted free-account downloads), and prints JSON on every command for automated update scripts.",
+      "description": "Terminal-only Icarus mod manager and repacker for the weekly content updates (desktop and dedicated server). Merges .EXMOD/.EXMODZ, .pak, laanp Script and CrystalFerrai patch mods into one IMM-compatible pak (or mod-manager presets, Starlink-compatible mod bundles and 7z .MODPACKZ containers), carries UE4SS mod components, converts whole-file mods, packs zip/7z containers, deploys locally or remotely (rclone-first uploads, including already packed files via --verbatim, deploy presets and handler-deployable .MODPAK7z/.MODPAKZ archives with a basic .EXMOD), handles imc:// modpack links through the desktop handler, manages the UE4SS 4.0.0 core, installs shell completions, exposes an MCP server, searches and downloads mods from the same repositories as IMM plus NexusMods (including browser-assisted free-account downloads), and prints JSON on every command for automated update scripts.",
       "fileType": "zip",
-      "fileURL": "https://github.com/BananaAcid/icarus-mod-cli/releases/download/v0.3.247/imc-windows-x64.zip",
+      "fileURL": "https://github.com/BananaAcid/icarus-mod-cli/releases/download/v0.4.249/imc-windows-x64.zip",
       "imageURL": "https://raw.githubusercontent.com/BananaAcid/icarus-mod-cli/refs/heads/main/ref/icon-856.png",
-      "readmeURL": "https://raw.githubusercontent.com/BananaAcid/icarus-mod-cli/main/imc.v0.3.247.readme.md"
+      "readmeURL": "https://raw.githubusercontent.com/BananaAcid/icarus-mod-cli/main/imc.v0.4.249.readme.md"
     }
   ]
 }

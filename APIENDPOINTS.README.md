@@ -447,16 +447,18 @@ Enum/format values:
 - `format`: `"auto"` (default), `"patch"` or `"exmod"`.
 - `preset` (`imc_pack_container`): `"jkimm"` (alias `"exmod"`) = `exmod` + `exmodz`,
   `"cfimm"` (alias `"patch"`) = `patch` + `patchzip`, `"slimm"` (alias `"bundle"`) = `bundle` +
-  `bundlezip`, `"imcmm"` (alias `"modpack"`) = `patch` + `modpack7z` (case-insensitive; an explicit
-  `type`/`container` overrides the preset field; `type` or `preset` is required).
+  `bundlezip`, `"imcmm"` (alias `"modpack"`) = `patch` + `modpackz` (a 7z `.MODPACKZ`; case-insensitive;
+  an explicit `type`/`container` overrides the preset field; `type` or `preset` is required).
 - `type` (`imc_pack_container`): `"exmod"`, `"mixed"`, `"minimal"`, `"none"`/`"false"`, `"patch"`
   or `"bundle"` (content/layout; required unless `preset` is given; overrides the preset type).
 - `container` (`imc_pack_container`): `"exmodz"`, `"zip"`, `"patchzip"`, `"bundlezip"`,
-  `"modpackz"`, `"patch7z"`, `"modpack7z"` or `"7z"` (envelope only; default `exmod` → `exmodz`,
-  `patch` → `patchzip`, `none|minimal|mixed` → `modpackz`, `bundle` → `bundlezip`; explicit
-  `container` overrides the preset envelope; `type: "bundle"`
-  and `container: "bundlezip"` pair only with each other; 7z envelopes try installed 7-Zip first
-  with the embedded 7z wasm fallback; `archive_backend: "native"` needs 7-Zip).
+  `"modpackz"` (`.MODPACKZ`, written as **7z**), `"patch7z"` or `"7z"` (envelope only; default
+  `exmod` → `exmodz`, `patch` → `patchzip`, `none|minimal|mixed` → `modpackz`, `bundle` →
+  `bundlezip`; explicit `container` overrides the preset envelope; `modpack7z`/`.MODPACK7z` is
+  removed; `type: "bundle"` and `container: "bundlezip"` pair only with each other; 7z envelopes
+  try installed 7-Zip first with the embedded 7z wasm fallback; `archive_backend: "native"` needs
+  7-Zip). Legacy zip `.MODPACKZ` files are still read by magic-byte sniffing (unpacked as zip) and
+  a handler modpack trigger repacks + deploys both 7z and legacy zip `.MODPACKZ`.
 - `diff` (`imc_convert`): `"auto"` (default), `"forward"` or `"2way"`.
 - `action`: for `imc_mods_pin`, `"pin"` (default) or `"unpin"`; for `imc_config`, `"set"` (writes
   `key` = raw-JSON `value` explicitly to the user `config.json`, kept even when equal to the package
@@ -581,7 +583,11 @@ key / bad value / write failure comes back as `isError`.
   `summary.browserOpenedMods: [<names>]` only when non-zero; a needs-flag failure's `error` names
   `--nexusmods-allow-open`.
 - `imc_mods_download` never prompts over MCP. A merged pack reports `mergedPack`,
-  `deploySignals` and `deploySuggested` instead of asking. `week` falls back to a `w<n>` token in the
+  `deploySignals` and `deploySuggested` instead of asking; a handler trigger (URI contains
+  `modpack`, URI-end `?modpack`/`#modpack`/`?modpak`/`#modpak`, or a `.modpak7z`/`.modpakz`
+  extension) additionally reports `handlerTrigger` (`"modpack"` | `"modpak"`), `triggerReason` and
+  `deployRoute` (`"repack"` for every modpack trigger - 7z or legacy zip `.MODPACKZ` - else `"deploy"`), and sets
+  `deploySuggested: true`. `week` falls back to a `w<n>` token in the
   downloaded archive name (`Icarus server modpack - w262.7z` → `"262"`) when the source entry has none.
 - `filters` entries use the CLI grammar: `field:value`, comma = OR, `/re/` = regex.
 
@@ -648,8 +654,8 @@ container pair (`jkimm`/`exmod`, `cfimm`/`patch`, `slimm`/`bundle`, `imcmm`/`mod
 case-insensitive), with an explicit `type`/`container` overriding only its own field; `type` or
 `preset` is required (`type` is never auto), and `container` picks only the
 envelope (any token with any normal type, `bundle` ↔ `bundlezip` only; default per type; 7z
-envelopes try installed 7-Zip first with the embedded 7z wasm fallback, and need 7-Zip with
-`archive_backend: "native"` or exit `3`). `out` ending in `\` or `/` is a directory (gets
+envelopes - `.MODPACKZ`, `.patch.7z`, `.7z` - try installed 7-Zip first with the embedded 7z wasm
+fallback, and need 7-Zip with `archive_backend: "native"` or exit `3`). `out` ending in `\` or `/` is a directory (gets
 `<name><container-ext>`); any other `out` is a file kept verbatim (container ext appended only when
 the basename has none; a disagreeing ext warns in `warnings[]`); `withData` adds the merged
 `data/**/*.json` dumps. UE4SS component folders of any input ship at `ue4ss/Mods/<Name>/` (normal
@@ -762,7 +768,8 @@ table.
 ```json
 { "name": "imc_run", "arguments": { "args": ["mods", "download", "Teleporter"] } }
 { "name": "imc_run", "arguments": { "args": ["convert", "MyMod", "--format", "exmod"], "cwd": "temp/sandbox" } }
-{ "name": "imc_run", "arguments": { "args": ["deploy", "MyMod.MODPACK7z", "--verbatim", "--target", "temp/web"] } }
+{ "name": "imc_run", "arguments": { "args": ["deploy", "MyMod.MODPACKZ", "--verbatim", "--target", "temp/web"] } }
+{ "name": "imc_run", "arguments": { "args": ["deploy", "--preset", "pak7z", "--name", "Icarus server modpack - w265", "--readme", "<name>.md", "--target", "temp/web"] } }
 { "name": "imc_run", "arguments": { "args": ["--help"] } }
 { "name": "imc_run", "arguments": { "args": ["mods", "update", "all"], "timeoutMs": 600000 } }
 ```
@@ -771,7 +778,11 @@ table.
 `"json": false` (informational heads excepted). `cwd` and `timeoutMs` are per-call; a timeout kills
 the child and appends `[timed out after <n> ms]` to stderr. Refused with a tool error:
 `args[0] == "start"` and any `--edit`. There is no typed `imc_deploy` tool: `imc deploy`
-(including `--verbatim` uploads of an already packed mod file) runs through `imc_run`.
+(including `--verbatim` uploads of an already packed mod file and the deploy presets `--preset
+pak|7z|zip|pak7z|pakz|exmodz`; `pak7z` builds the small handler-deployable `.MODPAK7z`, `exmodz`
+a zip `.EXMODZ` that keeps `--with-path`) runs through `imc_run`. Every compressed deploy archive
+also carries a basic `.EXMOD` (`IMC_Merged_Mod.EXMOD`, empty rows; `--name` overrides the identity
+base), flat at the archive root except `exmodz` with `--with-path`.
 
 ---
 
@@ -1521,7 +1532,13 @@ runs `imc mods download "<uri>"`.
 
 The URL operand keeps the URL verbatim (percent-encoding included, no double decode); only `http` and
 `https` are accepted, and a host is mandatory. Query strings/fragments are legal in the URL form (they
-are not legal in a mod name).
+are not legal in a mod name). A URI-end trigger suffix `?modpack`/`#modpack` (modpack handling:
+repack + deploy for any `.MODPACKZ`, 7z or legacy zip) or `?modpak`/`#modpak` (direct deploy) is matched
+case-insensitively and stripped before download; otherwise a `modpack` substring in the operand
+selects modpack handling and a `.modpak7?z` extension selects direct deploy. The interactive
+post-download prompt is `Deploy it now to <game|gameserver> or download [Y/d]` for one target
+(Enter = deploy) or `Deploy it now to Game/Server or download only [G/s/d]` for both (`G`/Enter =
+game, `s` = gameserver, `d` = download only); non-TTY/JSON never prompts.
 
 Rejected: empty values, control characters, any non-http(s) scheme (`imc://file://...`,
 `imc://javascript:...`, `imc://ftp://...`), a leading `-` or `--`, path separators, `.`/`..` traversal,
