@@ -156,8 +156,9 @@ It creates merged mods compatible to [Jimk72/Icarus-Mod-Manager](https://github.
 - 🗹 added support for rclone, a way faster substitute for cyberduck cli (and less install problems on windows)
 </details>
 
-▼ 0.3.247 TESTING - **better linux support, config search and set**
-<br>
+<details>
+<summary>0.3.247 TESTING - <b>better linux support, config search and set</b></summary>
+
 - 🗹 more bugfixes
 - 🗹 more output should be using `[<identifier>] [...]` markers - better for automation script logs
 - 🗹 Linux: tries detecting Icarus in default wine prefixes: steam/proton installation, Lutris, Bottles, Heroic Games Launcher, UMU launcher
@@ -165,9 +166,9 @@ It creates merged mods compatible to [Jimk72/Icarus-Mod-Manager](https://github.
 - 🗹 `imc config "search term"` with glob support to find config keys/values
 - 🗹 `imc config set` and `reset` to set and clear a config key directly
 - 🗹 slow nexus mods search (replace live search with cache)
+</details>
 
-▼ >0.3.247 *WiP*
-<br>Highlight: all about imc-handler (desktop user clicking a link to install modpack) --- *feature stop, testing first* 
+▼ 0.4.249 TESTING - all about imc-handler (desktop user clicking a link to install a modpack directly into the game)
 - 🗹 MODAPACKZ and MODPACK7z package format and imc-handler deployment reworking
      - imc://....MODPACK.... (filename/uri containing string modpack) as well as appending ?modpack triggers deployment, as well as #modpack (if the uri filename does not contain modpack as string).
      - and ?modpak and #modpak (in case the filename does not end in .MODPAKZ)
@@ -175,10 +176,16 @@ It creates merged mods compatible to [Jimk72/Icarus-Mod-Manager](https://github.
      - MODPAKZ and MODPAK7z will be the pak file + ue4ss/ and readme -> user can just extract it to the correct folders
      - MODPACKZ is now correctly run through the repacking and deployment proccess (MODPA_K is pre-merged pak, MODPA_C_K is the mods mixed and ready for merging)
 - 🗹 MODAPACKZ bugfixes
-- ☐ more testing / bug hunting
+- 🗹 more output should be using `[<identifier>] [...]` markers - better for automation script logs
+- 🗹 more testing
+
+▼ >0.4.249 *WiP*
+<br>Highlight: ... getting close to a stable release
+- ☐ more bugfixes
+- ☐ more testing
 
 ▼ **future options**
-- ☐ a TUI
+- ☐ a TUI - full mod manager UI
 - ☐ (maybe) Update + check by specific --target (for modpack urls)
 - ☐ more output should be using `[<identifier>] [...]` markers - better for automation script logs
 - ☐ more bugfixes
