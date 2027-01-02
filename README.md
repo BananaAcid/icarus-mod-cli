@@ -365,7 +365,7 @@ imc mods "teleport" --json
 (_) ___ __ _ _ __ _   _ ___       _ __ ___   ___   __| |       ___| (_)
 | |/ __/ _` | '__| | | / __|_____| '_ ` _ \ / _ \ / _` |_____ / __| | |
 | | (_| (_| | |  | |_| \__ \_____| | | | | | (_) | (_| |_____| (__| | |
-|_|\___\__,_|_|   \__,_|___/     |_| |_| |_|\___/ \__,_|      \___|_|_| v0.3.247
+|_|\___\__,_|_|   \__,_|___/     |_| |_| |_|\___/ \__,_|      \___|_|_| v0.4.249
 
 Complete CLI replicating IcarusModManager PAK repack: reads .EXMOD, Laanp Script and CrystalFerrai Patch, applies JSON changes to data/, builds a mod's /Icarus/Content/Data/, creates a .pak from a single mod or a mod pack with multiple mods
 
@@ -415,7 +415,7 @@ Usage:
   imc status [--json]                                                                                offline "needs repack / needs deploy" verdict + cached engine/pak fingerprint (UE4/UE5, pak version, IoStore)
   imc update [latest|<version>] [--pre-release] [--json]                                             self-update: list published releases; install the latest (stable) or a selected version
   imc game updates [--fresh] [--json]                                                                detailed client/server update status (installed vs available build, week, action)
-  imc unpack <mod> [--out <dir>] [--unpacker repak|unrealpak] [-f <f> ...] [--json]                  raw unpack with repak for INSPECTING the original content (default: E:\TEMP_icaMoDev\build\.cache\extracted_raw); you want "imc mods extract"
+  imc unpack <mod> [--out <dir>] [--unpacker repak|unrealpak] [-f <f> ...] [--json]                  raw unpack with repak for INSPECTING the original content (default: E:\TEMP_icarus_mods\app_temp\extracted_raw); you want "imc mods extract"
 
   imc mods [-d] [-r] [--fresh] [-f <f> ...] [-s] [--files] [--json]                                  lists all mods
   imc mods "<search term>" [-d] [-r] [--fresh] [-f <f> ...] [-s] [--files] [-i] [--json]             fuzzy search for mod or id or regular expressions; optionally with search field prefix
@@ -434,11 +434,13 @@ Usage:
                     [--steam-user <name>] [--fresh] [--format patch|exmod|auto]                      ... optionally resolve the game base first; --format chooses patch, exmod or auto
                     [--diff auto|forward|2way] [--out <dir>] [--id <id>]                             ... optionally pick the diff policy, output folder or owner-qualified id
                     [--verify <dir>] [--edit [<id>] [--editid <setid>]] [--force] [--json]           ... optionally re-check an output, pause to edit, continue through clashes, or emit JSON
-  imc deploy [<mod> ...] [--target [<target>] ...] [--compress [<fmt>]] [--with-path] [--verbatim]   upload/copy already-built .pak mods + UE4SS component folders (no repack; bare = the last repacked pak); --compress defaults to 7z; --readme: add readme;
-             [--name <base>] [--readme [<template>]] [--readme-detailed] [--secure] [--json]         ... --name: uploaded pak/archive/packed-file base (placeholders <week> <version> <name> <basename>); --verbatim: upload an already packed mod file as-is
+  imc deploy [<mod> ...] [--target [<target>] ...]                                                   upload/copy already-built .pak mods + UE4SS component folders (no repack; bare = the last repacked pak);
+             [--preset <pak|7z|zip|pak7z|pakz|exmodz>]                                              ... --preset pak = default, 7z/zip = compress keeping .7z/.zip, exmodz = zip .EXMODZ (keeps --with-path); pak7z/pakz = .MODPAK7z/.MODPAKZ (ignores --with-path);
+             [--compress [<fmt>]] [--with-path] [--verbatim]                                         ... --compress overrides the preset format; --readme: add readme; --verbatim: upload an already packed mod file as-is;
+             [--name <base>] [--readme [<template>]] [--readme-detailed] [--secure] [--json]         ... --name: uploaded pak/archive/packed-file base (placeholders <week> <version> <name> <basename>)
   imc pack <mod> ... [--preset <jkimm|cfimm|slimm|imcmm>]                                            build a distributable container instead of a .pak (same merge; no deploy; bundle = unmerged per-mod archives + root UE4SS):
                      [--type none|minimal|exmod|mixed|patch|bundle]                                  ... --type decides the content/layout and overwrites --preset;
-                     [--container exmodz|zip|patchzip|bundlezip|modpackz|patch7z|modpack7z|7z]       ... --container only the envelope and overwrites --preset (default exmodz/patchzip/modpackz; bundle -> bundlezip);
+                     [--container exmodz|zip|patchzip|bundlezip|modpackz|patch7z|7z]                 ... --container only the envelope and overwrites --preset (default exmodz/patchzip/modpackz; bundle -> bundlezip);
                      [--name <base>] [--id <id>]                                                     ... --name renames the container AND the inner payload/spec identity; --id sets the owner-qualified EXMOD/mod.info id; 
                      [--with-data] [--out <dir|file>]                                                ... --with-data ships the merged table dumps; --out ending in \ or / is a dir, otherwise a file
                      [--week [<n>]] [--modlist <file>] [--filter <f> ...]                            ... --week picks the base week, --modlist adds inputs from a file/stdin, -f selects files;
@@ -463,7 +465,7 @@ Options:
                                ... URL like `ftps://<user>:<pass>@example.com/upload`; `local folder, ftp/ftps, dav/davs, ssh/scp/sftp`
                                ... cloud schemes (rclone first, duck fallback): `s3, b2, azure, smb, swift, gcs, qingstor, onedrive, dropbox, googledrive, pcloud, mega`
                                    Default:  bare `--target` = configured game mods dir
-      --compress [<fmt>]       deploy only: bundle each .pak + UE4SS component folders + its readme as <pak>.7z or <pak>.zip
+      --compress [<fmt>]       deploy only: bundle each .pak + UE4SS component folders + its readme as <pak>.7z or <pak>.zip (overrides --preset compression)
                                    Values:   `7z` | `zip`
                                    Default:  `7z` when available - 7-Zip first, embedded 7z wasm fallback, else `zip`
       --with-path              deploy and pack (`--withpath` alias): nest the payload under the game-root layout
@@ -481,19 +483,20 @@ Options:
       --id <id>                repack, pack, convert: owner-qualified .EXMOD/mod.info id
                                ... `owner/name` = both, `owner/` = owner only (name auto), `name` = name only
                                ... owner ladder: --id > IMC_MOD_ID_OWNER > config mod_id_owner > OS user > imc-convert. An id that already has an owner is kept
-      --preset <name>          pack only: mod-manager preset expanding to a type + container (case-insensitive; then --type/--container override their field)
-                               ... aliases: `jkimm` = `exmod`, `cfimm` = `patch`, `slimm` = `bundle`, `imcmm` = `modpack`
-                               ... `jkimm` (alias `exmod`) -> exmod + exmodz; `cfimm` (alias `patch`) -> patch + patchzip; `slimm` (alias `bundle`) -> bundle + bundlezip; `imcmm` (alias `modpack`) -> patch + modpack7z
-                                   Values:   `jkimm` | `cfimm` | `slimm` | `imcmm`
+      --preset <name>          pack and deploy preset (case-insensitive; explicit --type/--container or --compress overrides the matching field)
+                               ... pack: `jkimm` (alias `exmod`) -> exmod + exmodz; `cfimm` (alias `patch`) -> patch + patchzip; `slimm` (alias `bundle`) -> bundle + bundlezip; `imcmm` (alias `modpack`) -> patch + modpackz
+                               ... pack aliases: `jkimm` = `exmod`, `cfimm` = `patch`, `slimm` = `bundle`, `imcmm` = `modpack`
+                               ... deploy: `pak` = default, `7z`/`zip` = compress keeping .7z/.zip, `exmodz` = zip `.EXMODZ` (keeps --with-path), `pak7z` = .MODPAK7z, `pakz` = .MODPAKZ (ignore --with-path); compressed archives carry a basic .EXMOD
+                                   Values:   `jkimm` | `cfimm` | `slimm` | `imcmm` | `pak` | `7z` | `zip` | `pak7z` | `pakz` | `exmodz`
       --type <t>               pack only (required unless --preset is given): container type
                                ... `false` = `none`; an explicit type never falls back
                                ... `bundle` = numbered archive per mod + root UE4SS folders + .bundle.json
                                    Values:   `none` | `minimal` | `exmod` | `mixed` | `patch` | `bundle`
       --container <c>          pack only: envelope for the container
                                ... `bundlezip` (.bundle.zip) requires --type bundle and --type bundle requires --container `bundlezip`
-                               ... content/layout still comes from --type; 7z envelopes (.patch.7z/.MODPACK7z/.7z) use native 7-Zip first when installed
+                               ... content/layout still comes from --type; 7z envelopes (.patch.7z/.MODPACKZ/.7z) use native 7-Zip first when installed
                                ... (embedded 7z wasm fallback; archive_backend=native requires 7-Zip) - never a silent zip fallback
-                                   Values:   `exmodz` | `zip` | `patchzip` | `bundlezip` | `modpackz` | `patch7z` | `modpack7z` | `7z`
+                                   Values:   `exmodz` | `zip` | `patchzip` | `bundlezip` | `modpackz` | `patch7z` | `7z`
                                    Default:  by --type (exmod -> `exmodz`, patch -> `patchzip`, none|minimal|mixed -> `modpackz`, bundle -> `bundlezip`)
       --with-data              pack only: also ship the merged data/<category>/*.json table dumps
                                    Default:  off - only the type's delta channel (rows, patches or recipe) so nothing is applied twice
@@ -504,7 +507,7 @@ Options:
                                ... replaces the paired readme source, same upload/--compress naming
       --secure                 deploy only: verify the ftp/ftps TLS certificate
                                    Default:  off - trusts the server certificate (mod servers commonly use self-signed or expired certs)
-      --verbatim                deploy only: upload ONE already packed mod file byte-for-byte (e.g. `<name>.MODPACK7z` or `.patch.7z`)
+      --verbatim               deploy only: upload ONE already packed mod file byte-for-byte (e.g. `<name>.MODPACKZ` or `.patch.7z`)
                                ... no unpacking, repacking, extraction or compression; refuses --compress/--with-path/--with-ue4ss/--readme-detailed
                                ... pairs the readme beside it as `<file>.md` by default, or names it with --readme (e.g. `--readme "<name>.md"`); works with --target/--secure/--json
                                ... --name <base> renames the uploaded packed file (its extension kept; default readme follows `<uploaded>.md`)
@@ -569,12 +572,12 @@ Options:
   -i, --image                  with imc mods "<search term>" (text output only): print an inline Kitty or Sixel image under each matched row when the entry has an imageURL/image
                                ... Unsupported terminals are a silent no-op (same bytes/exit, zero fetches); refused with --json
       --edit [<id>]            repack/convert: pause before the merge (repack) or after the output is written (convert)
-                               ... writes E:\TEMP_icaMoDev\build\.cache\edits\prompt.<id> and waits for PRESS ANY KEY (e = edit in with AI: pick from
+                               ... writes E:\TEMP_icarus_mods\app_temp\edits\prompt.<id> and waits for PRESS ANY KEY (e = edit in with AI: pick from
                                ... `OpenCode|OpenCode mini|Baio|Claude|Codex|Agy|Aider|Goose|Pi|Freehand|Gemini|Hermes|OpenClaw|Mini SWE Agent|Kimi`; ESC/Ctrl+C cancels)
-                               ... files E:\TEMP_icaMoDev\build\.cache\edits\continue.<id> / E:\TEMP_icaMoDev\build\.cache\edits\cancel.<id>.
+                               ... files E:\TEMP_icarus_mods\app_temp\edits\continue.<id> / E:\TEMP_icarus_mods\app_temp\edits\cancel.<id>.
                                ... <id> (12 hex) reuses an existing prompt.<id> and skips straight to the wait
       --editid <setid>         repack/convert: ENFORCE the edit session id (never regenerated; the value must be 12 hex or the run errors)
-                               ... A watcher tool can pre-create E:\TEMP_icaMoDev\build\.cache\edits\continue.<setid> / E:\TEMP_icaMoDev\build\.cache\edits\cancel.<setid> before the run;
+                               ... A watcher tool can pre-create E:\TEMP_icarus_mods\app_temp\edits\continue.<setid> / E:\TEMP_icarus_mods\app_temp\edits\cancel.<setid> before the run;
                                ... EXISTING signal files are not cleared - stale ones resolve the pause
       --no-wait                help/ai only: write the session files and exit (no pause, no AI launch)
       --prompts                help/ai only: print the prompt catalog (key, purpose, placeholders, text) and its override files; no session or pause
@@ -597,17 +600,17 @@ Options:
 
 Repack mod(s) - information:
   EXMODs applied and merged in input order.
-  Default out: E:\TEMP_icaMoDev\build\.cache\repacked (config pak_output_dir, relative = under app_temp_dir)
-  Default out (imc pack): E:\TEMP_icaMoDev\build\.cache\packed (config packed_dir, relative = under app_temp_dir)
+  Default out: E:\TEMP_icarus_mods\repacked (config pak_output_dir, relative = under app_temp_dir)
+  Default out (imc pack): E:\TEMP_icarus_mods\packed (config packed_dir, relative = under app_temp_dir)
   Merge of several mods: fixed pack name "IMC_Merged_Mod_P.pak" (an --out <file>.pak is used verbatim and its base name is reflected in the merged EXMOD + .md list).
   --out/-o also works for mods download / mods extract / unpack (output root dir). NOTE: files saved to a CUSTOM download dir are not
   auto-discovered by name (name resolution only scans the config downloads dir) - extract/pack them via their archive PATH instead.
   --modlist <file> ADDS mod inputs to the positional list (repeatable, expanded at its command-line position; a bare "-" operand means the same stdin list):
   plain text one mod per line, or a merged .EXMOD (Mods[] Rank order); "-" = stdin, usable once per run.
-  <mod> variations: bare name ("Teleporter" = extracted dir) | path to file.pak/.exmodz/.bundle.zip/.zip/.modpackz/.patch.zip/.patch.7z/.MODPACK7z/.7z | bare archive name found in downloads
+  <mod> variations: bare name ("Teleporter" = extracted dir) | path to file.pak/.exmodz/.bundle.zip/.zip/.modpackz/.patch.zip/.patch.7z/.7z | bare archive name found in downloads
   ... bare name as last try also matches a downloaded *.modinfo.json (exact base or mods[0].name) ->
-  "<base>.EXMODZ"/"<base>.bundle.zip"/"<base>.zip"/"<base>.MODPACKZ"/"<base>.patch.zip"/"<base>.patch.7z"/"<base>.MODPACK7z"/"<base>.7z"/"<base>.pak"
-  (ladder exmodz > bundlezip > zip > modpackz > patchzip > patch7z > modpack7z > 7z > exmod > pak > nexus)
+  "<base>.EXMODZ"/"<base>.bundle.zip"/"<base>.zip"/"<base>.MODPACKZ"/"<base>.patch.zip"/"<base>.patch.7z"/"<base>.7z"/"<base>.pak"
+  (ladder exmodz > bundlezip > zip > modpackz > patchzip > patch7z > 7z > exmod > pak > nexus)
   (e.g. "Donovan's More Points" -> MorePoints.EXMODZ)
   Online fallback (repack / pack): a mod that is not available locally is downloaded, extracted and packed automatically from the online repos
   (a true local miss only - never an ambiguous local match or a typed non-container path; pinned constituents never auto-download a different
@@ -625,7 +628,7 @@ Filters (imc mods / repack / unpack):
                       ... another search term over name + description (fuzzy) - so -f works without a positional term.
                       ... An empty value (or "<field>:" with nothing after it) is a no-op.
     file:<f>          (alias "files:") matches the WHOLE file URL.
-    filetype:<k>      matches the files{} KEY (`exmodz/bundlezip/zip/patchzip/modpackz/patch7z/modpack7z/7z/exmod/pak/nexus`).
+    filetype:<k>      matches the files{} KEY (`exmodz/bundlezip/zip/patchzip/modpackz/patch7z/7z/exmod/pak/nexus`).
     modinfo:<u>       the resolved modinfo URL (repo search knows it; an entry may carry its own).
     repo:<u>          the repo URL that served the entry (`repo:*github*`).
     registry:<r>      the repo LIST SOURCE that delivered the repo, by id OR title: "registry:lrf" / "registry:Local Registry File".
@@ -646,9 +649,9 @@ Filters (imc mods / repack / unpack):
                       ... Nexus file extension / local archive extension (no match or 2+ matches = error); no spaces in values.
 
 Config file:
-  Store in use: E:\TEMP_icaMoDev\build\config.json
+  Store in use: E:\TEMP_icaMoDev\app\config.json
   Candidate locations (first existing writable store wins):
-    1. E:\TEMP_icaMoDev\build\config.json
+    1. E:\TEMP_icaMoDev\app\config.json
     2. C:\Users\nabil\.config\icarus-mod-cli\config.json
     3. C:\Users\nabil\AppData\Local\icarus-mod-cli\config.json
   See `imc config` for details.
@@ -688,5 +691,5 @@ Adding your own mods repo (public repo list):
   *_dir key (downloads, extracted, converted, packed, ...); `<env:NAME>` = an environment variable.
 
 Content Update:
-  Current content update week: w264 (w1 = Fri 2021-12-10)
+  Current content update week: w265 (w1 = Fri 2021-12-10)
 ```
